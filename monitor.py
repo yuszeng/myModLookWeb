@@ -18,6 +18,9 @@ XIAOHEIHE_POSTS = [
 
 DATA_FILE = "data.json"
 STATE_FILE = "state.json"
+HISTORY_LIMIT = 2000
+STATE_ID_LIMIT = 500
+PLAYWRIGHT_TIMEOUT_MS = 20000
 
 HEADERS = {
     "User-Agent": (
@@ -53,7 +56,7 @@ def send_email(subject, body):
 
     if not all([host, user, password, to_addr]):
         print("未配置完整的 SMTP 环境变量，跳过发邮件。通知内容：\n", subject, "\n", body)
-        return
+        return False
 
     msg = MIMEText(body, "plain", "utf-8")
     msg["From"] = user
@@ -65,8 +68,10 @@ def send_email(subject, body):
             server.login(user, password)
             server.sendmail(user, [to_addr], msg.as_string())
         print("邮件发送成功:", subject)
+        return True
     except Exception as e:
         print("邮件发送失败:", e)
+        return False
 
 
 def fetch_steam_details(file_id):
@@ -120,15 +125,51 @@ def fetch_steam_comments(file_id):
     return comments[:15]
 
 
-def fetch_xiaoheihe_post(post_id, url):
-    """尽力抓取小黑盒网页标题、评论数及可见评论（容错处理反爬）"""
+def _xiaoheihe_comment_id(post_id, author, text):
+    raw = f"{post_id}:{author}:{text}".encode("utf-8")
+    return "xhh_" + hashlib.md5(raw).hexdigest()[:12]
+
+
+def _normalize_xiaoheihe_title(title, post_id):
+    title = (title or "").strip()
+    if not title or title == "小黑盒 - 八千万游戏玩家社区":
+        return f"小黑盒帖子 {post_id}"
+    return title
+
+
+def _build_xiaoheihe_comments(post_id, url, raw_comments):
+    comments = []
+    seen_texts = set()
+    for item in raw_comments:
+        text = (item.get("text") or "").strip()
+        # 过滤空内容和重复评论；短评也保留，避免漏掉“顶”“好看”这类正文
+        if not text or text in seen_texts:
+            continue
+        seen_texts.add(text)
+        author = (item.get("author") or "").strip() or "社区玩家"
+        comments.append({
+            "id": _xiaoheihe_comment_id(post_id, author, text),
+            "source": f"小黑盒 {post_id}",
+            "author": author,
+            "text": text[:300],
+            "time": (item.get("time") or "").strip(),
+            "url": url,
+        })
+        if len(comments) >= 15:
+            break
+    return comments
+
+
+def fetch_xiaoheihe_post_static(post_id, url, fallback_reason=""):
+    """静态请求回退：小黑盒页面是前端渲染，通常只能拿到标题和访问状态。"""
+    prefix = f"{fallback_reason}；" if fallback_reason else ""
     try:
         resp = requests.get(url, headers=HEADERS, timeout=15)
         if resp.status_code != 200:
             return {
                 "id": post_id,
                 "url": url,
-                "status": f"HTTP {resp.status_code}",
+                "status": f"{prefix}HTTP {resp.status_code}",
                 "title": f"小黑盒帖子 {post_id}",
                 "comments": [],
             }
@@ -136,47 +177,213 @@ def fetch_xiaoheihe_post(post_id, url):
         soup = BeautifulSoup(resp.text, "html.parser")
         title = soup.title.get_text(strip=True) if soup.title else f"小黑盒帖子 {post_id}"
         comments = []
-        # 兼容常见评论节点选择器
+        # 兼容常见评论节点选择器；静态 HTML 多数情况下拿不到正文
         for el in soup.select("[class*='comment-item'], [class*='reply-item']")[:10]:
             text = el.get_text(" ", strip=True)
-            if len(text) > 2:
-                cid = "xhh_" + hashlib.md5(f"{post_id}:{text}".encode("utf-8")).hexdigest()[:12]
+            if text:
                 comments.append({
-                    "id": cid,
-                    "source": f"小黑盒 {post_id}",
                     "author": "社区玩家",
                     "text": text[:300],
                     "time": "",
-                    "url": url,
                 })
-        # 小黑盒页面是前端渲染，静态 HTML 通常拿不到评论正文
+        comments = _build_xiaoheihe_comments(post_id, url, comments)
         if comments:
-            status = "ok"
+            status = f"{prefix}ok（静态回退）"
         elif title and title != "小黑盒 - 八千万游戏玩家社区":
-            status = "页面已访问（可能需登录/动态渲染）"
+            status = f"{prefix}页面已访问（可能需登录/动态渲染）"
         else:
-            status = "页面已访问（评论需动态渲染，暂未解析到正文）"
+            status = f"{prefix}页面已访问（评论需动态渲染，暂未解析到正文）"
         return {
             "id": post_id,
             "url": url,
             "status": status,
-            "title": title if title != "小黑盒 - 八千万游戏玩家社区" else f"小黑盒帖子 {post_id}",
+            "title": _normalize_xiaoheihe_title(title, post_id),
             "comments": comments,
         }
     except Exception as e:
         return {
             "id": post_id,
             "url": url,
-            "status": f"抓取异常: {e}",
+            "status": f"{prefix}抓取异常: {e}",
             "title": f"小黑盒帖子 {post_id}",
             "comments": [],
         }
 
 
+def _extract_xiaoheihe_page(page):
+    """从已渲染页面提取标题和可见评论。选择器按小黑盒帖子页常见结构编写。"""
+    return page.evaluate(
+        """() => {
+            const titleEl = document.querySelector(
+                '.section-title__content, .bbs-content__title, .hb-bbs-link h1, h1'
+            );
+            const title = ((titleEl && titleEl.innerText) || document.title || '').trim();
+            const items = [];
+            const pushItem = (author, text, time) => {
+                const cleanText = (text || '').replace(/\\s+/g, ' ').trim();
+                if (cleanText) {
+                    items.push({
+                        author: (author || '').trim(),
+                        text: cleanText,
+                        time: (time || '').trim(),
+                    });
+                }
+            };
+
+            document.querySelectorAll('.link-comment__comment-item').forEach((node) => {
+                const authorEl = node.querySelector('.info-box__username');
+                const contentEl = node.querySelector('.comment-item__content');
+                const timeEl = node.querySelector(
+                    '.info-box__time, .comment-item__time, .comment-item__create-time'
+                );
+                pushItem(
+                    authorEl ? authorEl.innerText : '',
+                    contentEl ? contentEl.innerText : '',
+                    timeEl ? timeEl.innerText : ''
+                );
+                node.querySelectorAll('.comment-children-item, .children-item').forEach((reply) => {
+                    const replyAuthor = reply.querySelector('.children-item__comment-creator');
+                    const replyText = reply.querySelector('.children-item__comment-content');
+                    pushItem(
+                        replyAuthor ? replyAuthor.innerText : '',
+                        replyText ? replyText.innerText : '',
+                        ''
+                    );
+                });
+            });
+
+            // 页面结构变化时，退回到更宽泛的可见评论节点
+            if (!items.length) {
+                document.querySelectorAll(
+                    '.comment-item__content, .children-item__comment-content'
+                ).forEach((el) => pushItem('', el.innerText, ''));
+            }
+            return { title, items };
+        }"""
+    )
+
+
+def _scrape_xiaoheihe_post_with_page(page, post_id, url):
+    page.goto(url, wait_until="domcontentloaded", timeout=PLAYWRIGHT_TIMEOUT_MS)
+    try:
+        page.wait_for_selector(
+            "#page-bbs-link, .hb-bbs-link, .link-comment, .section-title__content",
+            timeout=PLAYWRIGHT_TIMEOUT_MS,
+        )
+    except Exception:
+        # 页面骨架未出现时仍尝试提取，失败则交给上层回退
+        pass
+    try:
+        page.wait_for_selector(
+            ".link-comment__comment-item, .comment-item__content, .link-comment",
+            timeout=8000,
+        )
+    except Exception:
+        # 没有评论或评论区加载慢时不视为整次任务失败
+        pass
+
+    extracted = _extract_xiaoheihe_page(page) or {}
+    comments = _build_xiaoheihe_comments(post_id, url, extracted.get("items") or [])
+    title = _normalize_xiaoheihe_title(extracted.get("title"), post_id)
+    if comments:
+        status = "ok"
+    elif title != f"小黑盒帖子 {post_id}":
+        status = "页面已渲染（暂未解析到可见评论）"
+    else:
+        status = "页面已渲染（暂未解析到标题和评论）"
+    return {
+        "id": post_id,
+        "url": url,
+        "status": status,
+        "title": title,
+        "comments": comments,
+    }
+
+
+def fetch_xiaoheihe_posts():
+    """优先用 Playwright 渲染小黑盒页面；失败时回退静态抓取，不影响 Steam 流程。"""
+    try:
+        from playwright.sync_api import sync_playwright
+    except Exception as e:
+        reason = f"Playwright 不可用: {e}"
+        print(reason, "，回退静态抓取")
+        return [
+            fetch_xiaoheihe_post_static(p["id"], p["url"], reason)
+            for p in XIAOHEIHE_POSTS
+        ]
+
+    results = []
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(
+                headless=True,
+                args=["--disable-dev-shm-usage", "--no-sandbox", "--disable-gpu"],
+            )
+            context = browser.new_context(
+                user_agent=HEADERS["User-Agent"],
+                locale="zh-CN",
+                extra_http_headers={"Accept-Language": HEADERS["Accept-Language"]},
+            )
+            page = context.new_page()
+            page.set_default_timeout(PLAYWRIGHT_TIMEOUT_MS)
+            try:
+                for post in XIAOHEIHE_POSTS:
+                    try:
+                        results.append(
+                            _scrape_xiaoheihe_post_with_page(page, post["id"], post["url"])
+                        )
+                    except Exception as e:
+                        reason = f"Playwright 抓取失败: {e}"
+                        print(f"小黑盒 {post['id']} {reason}，回退静态抓取")
+                        results.append(
+                            fetch_xiaoheihe_post_static(post["id"], post["url"], reason)
+                        )
+            finally:
+                context.close()
+                browser.close()
+        return results
+    except Exception as e:
+        reason = f"Playwright 启动或渲染失败: {e}"
+        print(reason, "，回退静态抓取")
+        # 已成功抓到的帖子保留，其余帖子走静态回退
+        done_ids = {item["id"] for item in results}
+        for post in XIAOHEIHE_POSTS:
+            if post["id"] not in done_ids:
+                results.append(
+                    fetch_xiaoheihe_post_static(post["id"], post["url"], reason)
+                )
+        return results
+
+
+def _ordered_unique_ids(ids):
+    ordered = []
+    seen = set()
+    for cid in ids:
+        if cid and cid not in seen:
+            seen.add(cid)
+            ordered.append(cid)
+    return ordered
+
+
+def send_test_email(now_cn, steam_info):
+    """手动测试邮件：只汇报当前 Steam 核心数据，不依赖是否有新评论。"""
+    body = "\n".join([
+        "这是一封 Mod 监控测试邮件。",
+        f"检测时间：{now_cn}",
+        f"订阅数：{steam_info['subscriptions']}",
+        f"收藏数：{steam_info['favorited']}",
+        f"浏览量：{steam_info['views']}",
+    ])
+    ok = send_email("【Mod 监控】测试邮件", body)
+    print("测试邮件发送结果:", "成功" if ok else "失败")
+    return ok
+
+
 def main():
     now_cn = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
     state = load_json(STATE_FILE, {"seen_ids": []})
-    seen_ids = set(state.get("seen_ids", []))
+    seen_ids_ordered = _ordered_unique_ids(state.get("seen_ids", []))
+    seen_ids = set(seen_ids_ordered)
     is_first_run = len(seen_ids) == 0
 
     data = load_json(DATA_FILE, {
@@ -187,15 +394,33 @@ def main():
         "recent_comments": [],
     })
 
-    # 1. Steam 数据
+    # 1. Steam 数据：小黑盒抓取失败时也不能阻断这里
     steam_info = fetch_steam_details(STEAM_WORKSHOP_ID)
-    steam_comments = fetch_steam_comments(STEAM_WORKSHOP_ID)
+    try:
+        steam_comments = fetch_steam_comments(STEAM_WORKSHOP_ID)
+    except Exception as e:
+        print("Steam 评论抓取失败:", e)
+        steam_comments = []
 
-    # 2. 小黑盒帖子
+    # 2. 小黑盒帖子：内部已做 Playwright 失败回退
     xhh_posts = []
     xhh_comments = []
-    for p in XIAOHEIHE_POSTS:
-        res = fetch_xiaoheihe_post(p["id"], p["url"])
+    try:
+        xhh_results = fetch_xiaoheihe_posts()
+    except Exception as e:
+        print("小黑盒抓取整体失败，跳过帖子数据:", e)
+        xhh_results = [
+            {
+                "id": p["id"],
+                "url": p["url"],
+                "status": f"抓取异常: {e}",
+                "title": f"小黑盒帖子 {p['id']}",
+                "comments": [],
+            }
+            for p in XIAOHEIHE_POSTS
+        ]
+
+    for res in xhh_results:
         xhh_posts.append({
             "id": res["id"],
             "title": res["title"],
@@ -211,6 +436,7 @@ def main():
     for c in all_comments:
         if c["id"] not in seen_ids:
             seen_ids.add(c["id"])
+            seen_ids_ordered.append(c["id"])
             new_comments.append(c)
 
     # 首次运行时不发历史评论轰炸，只记录当前已存在的 ID
@@ -231,6 +457,10 @@ def main():
             "\n".join(lines),
         )
 
+    # 手动触发测试邮件时，无视是否有新评论
+    if os.environ.get("TEST_EMAIL", "").strip().lower() == "true":
+        send_test_email(now_cn, steam_info)
+
     # 4. 追加历史趋势（保留最近 2000 条记录，足够画一个多月）
     history = data.get("history", [])
     history.append({
@@ -239,7 +469,7 @@ def main():
         "favorited": steam_info["favorited"],
         "views": steam_info["views"],
     })
-    history = history[-2000:]
+    history = history[-HISTORY_LIMIT:]
 
     data["updated_at"] = now_cn
     data["steam"] = steam_info
@@ -247,8 +477,8 @@ def main():
     data["posts"] = xhh_posts
     data["recent_comments"] = all_comments[:40]
 
-    # 控制 state 文件体积
-    state["seen_ids"] = list(seen_ids)[-2000:]
+    # 控制 state 文件体积，只保留最近 500 条评论 ID
+    state["seen_ids"] = seen_ids_ordered[-STATE_ID_LIMIT:]
 
     save_json(DATA_FILE, data)
     save_json(STATE_FILE, state)

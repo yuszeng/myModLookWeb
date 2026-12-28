@@ -20,7 +20,7 @@
       background: var(--bg);
       color: var(--text);
       padding: 24px 16px;
-      max-width: 1080px;
+      max-width: 1200px;
       margin: 0 auto;
     }
     header {
@@ -39,6 +39,13 @@
       gap: 14px;
       margin-bottom: 20px;
     }
+    /* 手机竖屏单列，宽屏按可用宽度自动排成多列 */
+    .chart-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -46,11 +53,12 @@
       padding: 18px;
       margin-bottom: 20px;
     }
+    .chart-grid .card { margin-bottom: 0; }
     .stat-label { color: var(--muted); font-size: 0.85rem; margin-bottom: 6px; }
     .stat-val { font-size: 2rem; font-weight: 700; color: #fff; }
     .stat-diff { font-size: 0.85rem; color: #4ade80; margin-top: 4px; }
     h2 { font-size: 1.05rem; margin-bottom: 14px; color: #fff; }
-    .chart-wrap { position: relative; height: 280px; }
+    .chart-wrap { position: relative; height: 240px; }
     .post-list, .comment-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
     .post-item, .comment-item {
       padding: 12px 14px;
@@ -62,6 +70,13 @@
     .post-status { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
     .comment-meta { font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
     .comment-text { font-size: 0.95rem; line-height: 1.5; white-space: pre-wrap; }
+
+    @media (min-width: 768px) {
+      .chart-grid {
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      }
+      .chart-wrap { height: 260px; }
+    }
   </style>
 </head>
 <body>
@@ -86,10 +101,24 @@
     </div>
   </div>
 
-  <div class="card">
-    <h2>订阅 / 收藏 / 浏览趋势</h2>
-    <div class="chart-wrap">
-      <canvas id="trendChart"></canvas>
+  <div class="chart-grid">
+    <div class="card">
+      <h2>订阅人数变化趋势</h2>
+      <div class="chart-wrap">
+        <canvas id="subsChart"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <h2>收藏数变化趋势</h2>
+      <div class="chart-wrap">
+        <canvas id="favsChart"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <h2>总浏览量变化趋势</h2>
+      <div class="chart-wrap">
+        <canvas id="viewsChart"></canvas>
+      </div>
     </div>
   </div>
 
@@ -127,6 +156,35 @@
       return typeof value === 'number' ? value.toLocaleString() : (value ?? '-');
     }
 
+    function renderTrendChart(canvasId, label, labels, values, color, fillColor) {
+      new Chart(document.getElementById(canvasId), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label,
+              data: values,
+              borderColor: color,
+              backgroundColor: fillColor,
+              fill: true,
+              tension: 0.25,
+              pointRadius: 2
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#8b92a5' } } },
+          scales: {
+            x: { ticks: { color: '#8b92a5', maxTicksLimit: 6 }, grid: { color: '#2a2e3d' } },
+            y: { ticks: { color: '#8b92a5' }, grid: { color: '#2a2e3d' } }
+          }
+        }
+      });
+    }
+
     async function loadData() {
       const res = await fetch('./data.json?t=' + Date.now());
       if (!res.ok) {
@@ -151,52 +209,9 @@
       }
 
       const labels = history.map(h => h.time);
-      new Chart(document.getElementById('trendChart'), {
-        type: 'line',
-        data: {
-          labels,
-          datasets: [
-            {
-              label: '订阅人数',
-              data: history.map(h => h.subscriptions),
-              borderColor: '#4f8cff',
-              backgroundColor: 'rgba(79,140,255,0.12)',
-              fill: true,
-              tension: 0.25,
-              pointRadius: 2,
-              yAxisID: 'y'
-            },
-            {
-              label: '收藏数',
-              data: history.map(h => h.favorited),
-              borderColor: '#f59e0b',
-              backgroundColor: 'transparent',
-              tension: 0.25,
-              pointRadius: 2,
-              yAxisID: 'y'
-            },
-            {
-              label: '浏览量',
-              data: history.map(h => h.views),
-              borderColor: '#34d399',
-              backgroundColor: 'transparent',
-              tension: 0.25,
-              pointRadius: 2,
-              yAxisID: 'y1'
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: '#8b92a5' } } },
-          scales: {
-            x: { ticks: { color: '#8b92a5', maxTicksLimit: 8 }, grid: { color: '#2a2e3d' } },
-            y: { ticks: { color: '#8b92a5' }, grid: { color: '#2a2e3d' }, position: 'left' },
-            y1: { ticks: { color: '#8b92a5' }, grid: { drawOnChartArea: false }, position: 'right' }
-          }
-        }
-      });
+      renderTrendChart('subsChart', '订阅人数', labels, history.map(h => h.subscriptions), '#4f8cff', 'rgba(79,140,255,0.12)');
+      renderTrendChart('favsChart', '收藏数', labels, history.map(h => h.favorited), '#f59e0b', 'rgba(245,158,11,0.12)');
+      renderTrendChart('viewsChart', '浏览量', labels, history.map(h => h.views), '#34d399', 'rgba(52,211,153,0.12)');
 
       const postList = document.getElementById('post-list');
       (data.posts || []).forEach(p => {
