@@ -569,6 +569,21 @@
       </div>
     </div>
 
+    <div class="modal-mask" id="xhh-modal">
+      <div class="modal">
+        <h3>设置 / 更新小黑盒 Cookie</h3>
+        <label for="xhh-token">管理密码</label>
+        <input id="xhh-token" type="password" autocomplete="off" />
+        <label for="xhh-cookie">小黑盒 Cookie</label>
+        <textarea id="xhh-cookie" placeholder="粘贴浏览器里的 Cookie"></textarea>
+        <div class="modal-msg" id="xhh-msg"></div>
+        <div class="modal-actions">
+          <button class="xhh-btn" id="xhh-cancel" type="button">取消</button>
+          <button class="xhh-btn" id="xhh-save" type="button">保存并测试</button>
+        </div>
+      </div>
+    </div>
+
     <script>
       function escapeHtml(value) {
         return String(value ?? "")
@@ -855,21 +870,10 @@
         }
       });
 
-      loadData();
+      loadData().catch(() => {
+        document.getElementById("updated-at").textContent =
+          "数据加载失败，请刷新重试";
+      });
     </script>
-    <div class="modal-mask" id="xhh-modal">
-      <div class="modal">
-        <h3>设置 / 更新小黑盒 Cookie</h3>
-        <label for="xhh-token">管理密码</label>
-        <input id="xhh-token" type="password" autocomplete="off" />
-        <label for="xhh-cookie">小黑盒 Cookie</label>
-        <textarea id="xhh-cookie" placeholder="粘贴浏览器里的 Cookie"></textarea>
-        <div class="modal-msg" id="xhh-msg"></div>
-        <div class="modal-actions">
-          <button class="xhh-btn" id="xhh-cancel" type="button">取消</button>
-          <button class="xhh-btn" id="xhh-save" type="button">保存并测试</button>
-        </div>
-      </div>
-    </div>
   </body>
 </html>
