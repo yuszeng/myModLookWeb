@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mod 订阅与评论监控看板</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --card: #1a1d27;
+      --text: #e6e8ee;
+      --muted: #8b92a5;
+      --accent: #4f8cff;
+      --border: #2a2e3d;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px 16px;
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+    h1 { font-size: 1.4rem; }
+    .meta { color: var(--muted); font-size: 0.9rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 20px;
+    }
+    .stat-label { color: var(--muted); font-size: 0.85rem; margin-bottom: 6px; }
+    .stat-val { font-size: 2rem; font-weight: 700; color: #fff; }
+    .stat-diff { font-size: 0.85rem; color: #4ade80; margin-top: 4px; }
+    h2 { font-size: 1.05rem; margin-bottom: 14px; color: #fff; }
+    .chart-wrap { position: relative; height: 280px; }
+    .post-list, .comment-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+    .post-item, .comment-item {
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+    }
+    .post-item a, .comment-meta a { color: var(--accent); text-decoration: none; }
+    .post-status { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
+    .comment-meta { font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+    .comment-text { font-size: 0.95rem; line-height: 1.5; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="mod-title">Mod 订阅与评论监控看板</h1>
+    <div class="meta" id="updated-at">加载中...</div>
+  </header>
+
+  <div class="grid">
+    <div class="card" style="margin-bottom:0">
+      <div class="stat-label">总订阅人数</div>
+      <div class="stat-val" id="subs">-</div>
+      <div class="stat-diff" id="subs-diff"></div>
+    </div>
+    <div class="card" style="margin-bottom:0">
+      <div class="stat-label">收藏数</div>
+      <div class="stat-val" id="favs">-</div>
+    </div>
+    <div class="card" style="margin-bottom:0">
+      <div class="stat-label">总浏览量</div>
+      <div class="stat-val" id="views">-</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>订阅 / 收藏 / 浏览趋势</h2>
+    <div class="chart-wrap">
+      <canvas id="trendChart"></canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>关联小黑盒帖子</h2>
+    <ul class="post-list" id="post-list"></ul>
+  </div>
+
+  <div class="card">
+    <h2>最新评论动态</h2>
+    <ul class="comment-list" id="comment-list"></ul>
+  </div>
+
+  <script>
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function safeUrl(url) {
+      try {
+        const parsed = new URL(url, window.location.href);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          return parsed.href;
+        }
+      } catch (e) {}
+      return '#';
+    }
+
+    function formatNumber(value) {
+      return typeof value === 'number' ? value.toLocaleString() : (value ?? '-');
+    }
+
+    async function loadData() {
+      const res = await fetch('./data.json?t=' + Date.now());
+      if (!res.ok) {
+        document.getElementById('updated-at').textContent = '暂无数据，请先运行一次 GitHub Actions';
+        return;
+      }
+      const data = await res.json();
+      const s = data.steam || {};
+      const history = data.history || [];
+
+      document.getElementById('mod-title').textContent = s.title || 'Mod 订阅与评论监控看板';
+      document.getElementById('updated-at').textContent = '最后更新：' + (data.updated_at || '-');
+      document.getElementById('subs').textContent = formatNumber(s.subscriptions);
+      document.getElementById('favs').textContent = formatNumber(s.favorited);
+      document.getElementById('views').textContent = formatNumber(s.views);
+
+      if (history.length >= 2) {
+        const prev = history[history.length - 2].subscriptions;
+        const curr = history[history.length - 1].subscriptions;
+        const diff = curr - prev;
+        document.getElementById('subs-diff').textContent = diff >= 0 ? `较上次 +${diff}` : `较上次 ${diff}`;
+      }
+
+      const labels = history.map(h => h.time);
+      new Chart(document.getElementById('trendChart'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: '订阅人数',
+              data: history.map(h => h.subscriptions),
+              borderColor: '#4f8cff',
+              backgroundColor: 'rgba(79,140,255,0.12)',
+              fill: true,
+              tension: 0.25,
+              pointRadius: 2,
+              yAxisID: 'y'
+            },
+            {
+              label: '收藏数',
+              data: history.map(h => h.favorited),
+              borderColor: '#f59e0b',
+              backgroundColor: 'transparent',
+              tension: 0.25,
+              pointRadius: 2,
+              yAxisID: 'y'
+            },
+            {
+              label: '浏览量',
+              data: history.map(h => h.views),
+              borderColor: '#34d399',
+              backgroundColor: 'transparent',
+              tension: 0.25,
+              pointRadius: 2,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#8b92a5' } } },
+          scales: {
+            x: { ticks: { color: '#8b92a5', maxTicksLimit: 8 }, grid: { color: '#2a2e3d' } },
+            y: { ticks: { color: '#8b92a5' }, grid: { color: '#2a2e3d' }, position: 'left' },
+            y1: { ticks: { color: '#8b92a5' }, grid: { drawOnChartArea: false }, position: 'right' }
+          }
+        }
+      });
+
+      const postList = document.getElementById('post-list');
+      (data.posts || []).forEach(p => {
+        const li = document.createElement('li');
+        li.className = 'post-item';
+        li.innerHTML = `<a href="${escapeHtml(safeUrl(p.url))}" target="_blank" rel="noopener">${escapeHtml(p.title || p.id)}</a><div class="post-status">状态：${escapeHtml(p.status)}</div>`;
+        postList.appendChild(li);
+      });
+
+      const commentList = document.getElementById('comment-list');
+      const comments = data.recent_comments || [];
+      if (!comments.length) {
+        commentList.innerHTML = '<li class="comment-item"><div class="comment-text">暂无抓取到的评论</div></li>';
+      } else {
+        comments.forEach(c => {
+          const li = document.createElement('li');
+          li.className = 'comment-item';
+          li.innerHTML = `
+            <div class="comment-meta">
+              <span><strong>${escapeHtml(c.author)}</strong> · ${escapeHtml(c.source)}</span>
+              <span>${escapeHtml(c.time || '')} <a href="${escapeHtml(safeUrl(c.url))}" target="_blank" rel="noopener">查看原文</a></span>
+            </div>
+            <div class="comment-text"></div>
+          `;
+          li.querySelector('.comment-text').textContent = c.text;
+          commentList.appendChild(li);
+        });
+      }
+    }
+    loadData();
+  </script>
+</body>
+</html>

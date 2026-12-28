@@ -1,0 +1,120 @@
+{
+  "updated_at": "2026-12-28 16:10",
+  "steam": {
+    "title": "旧时代遗物 / Relic Archive",
+    "subscriptions": 191,
+    "favorited": 28,
+    "views": 613,
+    "time_updated": 1798387755
+  },
+  "history": [
+    {
+      "time": "2026-12-28 16:10",
+      "subscriptions": 191,
+      "favorited": 28,
+      "views": 613
+    }
+  ],
+  "posts": [
+    {
+      "id": "201173110",
+      "title": "小黑盒帖子 201173110",
+      "url": "https://www.xiaoheihe.cn/app/bbs/link/201173110",
+      "status": "页面已访问（评论需动态渲染，暂未解析到正文）"
+    },
+    {
+      "id": "201285292",
+      "title": "小黑盒帖子 201285292",
+      "url": "https://www.xiaoheihe.cn/app/bbs/link/201285292",
+      "status": "页面已访问（评论需动态渲染，暂未解析到正文）"
+    },
+    {
+      "id": "201335432",
+      "title": "小黑盒帖子 201335432",
+      "url": "https://www.xiaoheihe.cn/app/bbs/link/201335432",
+      "status": "页面已访问（评论需动态渲染，暂未解析到正文）"
+    }
+  ],
+  "recent_comments": [
+    {
+      "id": "comment_362141388881583710",
+      "source": "Steam 创意工坊",
+      "author": "大壮",
+      "text": "@Cro 感谢您这么仔细地实际游玩，并帮忙核对这几处韩语显示问题。您提到的内容我已经修好了，计划今晚 8 点左右更新。 另外我也看了您做的韩语翻译模组，能感觉到翻译得很用心，完成度很高，真的很棒。再次感谢您的支持与反馈！ Cro님, 안녕하세요! 직접 플레이하시면서 한국어 표시 문제를 이렇게 꼼꼼히 확인해 주셔서 감사합니다. 말씀해 주신 부분들은 이미 수정해 두었고, 오늘 저녁 8시쯤 업데이트할 예정입니다. 그리고 Cro님이 만들어 주신 한국어 번역 모드도 살펴보았습니다. 정말 정성껏 작업하신 게 느껴졌고, 완성도도 아주 훌륭했습니다. 다시 한번 지원과 피드백에 감사드립니다!",
+      "time": "2026 年 12 月 27 日 下午 7:00:14 PST",
+      "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3863382855"
+    },
+    {
+      "id": "comment_362141388881580907",
+      "source": "Steam 创意工坊",
+      "author": "Cro",
+      "text": "3. RelicMachineCommon.SplitGuideNoteText() 仅识别 [模组影响]: 和 [Module Impact]:，导致韩语下无法正确分隔说明。希望改为使用本地化后的分隔标记，或拆分两个独立翻译键。 4. pager_ui_title 在中英文 CSV 中重复定义，且两条内容不同，希望能统一一下。 麻烦您再检查一下这些地方，感谢您一直以来的更新与支持！",
+      "time": "2026 年 12 月 27 日 下午 6:19:39 PST",
+      "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3863382855"
+    },
+    {
+      "id": "comment_362141388881580903",
+      "source": "Steam 创意工坊",
+      "author": "Cro",
+      "text": "您好！为了确认韩语翻译是否正常，我最近正在实际游玩您的模组，发现了几处未能正确显示韩语的地方。重新检查 DLL 后，确认了以下问题： 1. RelicEncyclopediaService.UpdateCoverPage() 会清除 loc，并直接写入中英文的收录进度及页码说明。能否将这 5 段动态文字改为通过 LocUtil.Get/Format 读取 CSV？ 2. ResearcherStory.CreateResearcherBuyer() 最后一个分支的交易接受、结束及拒绝对白直接使用中文。CSV 中已存在 researcher_trade_accept、researcher_trade_done、researcher_trade_wrong，只需在该分支也调用现有翻译键即可。",
+      "time": "2026 年 12 月 27 日 下午 6:19:36 PST",
+      "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3863382855"
+    },
+    {
+      "id": "comment_362141388881574408",
+      "source": "Steam 创意工坊",
+      "author": "大壮",
+      "text": "@叶黎希尔 可以的 我会在下个版本中带上这个修改",
+      "time": "2026 年 12 月 27 日 下午 4:46:56 PST",
+      "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3863382855"
+    },
+    {
+      "id": "comment_362141388881567927",
+      "source": "Steam 创意工坊",
+      "author": "叶黎希尔",
+      "text": "感谢修正，其实我有一个想法是把第一台切开机和收冰块土块的灯牌也整合进王尔德里（价格可以设为二者之和），解锁之后博士会继续出售切开机NPC也会开始贩售相关物品。（可以少跑一趟博士不吃加价）（真正目的出现了）",
+      "time": "2026 年 12 月 27 日 下午 3:12:00 PST",
+      "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3863382855"
+    },
+    {
+      "id": "comment_362141388881532507",
+      "source": "Steam 创意工坊",
+      "author": "大壮",
+      "text": "@叶黎希尔 我新版本修复这个问题了，感谢反馈！！目前没买切开机之前不会刷出任何冰块或土块。",
+      "time": "2026 年 12 月 27 日 上午 7:48:27 PST",
+      "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3863382855"
+    },
+    {
+      "id": "comment_362141388881531532",
+      "source": "Steam 创意工坊",
+      "author": "大壮",
+      "text": "@Cro 感谢您的详细反馈！已确认并修复： 之前在 OnEnable() 中过早调用 RegisterLabelerConditions()，导致本地化与韩语补丁未就绪就触发了 ItemConditionList 静态初始化。现已延迟到 OnGameReady() 阶段执行，并加上异常保护。同时在指南最后一页新增了「复制诊断信息」按钮。更新至最新版后应可恢复正常，如仍有问题欢迎随时反馈！ 자세한 제보 감사드립니다! 원인을 확인해 수정했습니다. 기존 OnEnable()에서 RegisterLabelerConditions()를 너무 일찍 호출해 로컬라이제이션 및 한국어 패치 초기화 전에 ItemConditionList가 초기화되던 문제를 OnGameReady() 단계로 지연하고 예외 처리를 추가해 해결했습니다. 가이드 마지막 페이지에 '진단 정보 복사' 버튼도 추가했습니다. 최신 버전으로 업데이트해 주세요!",
+      "time": "2026 年 12 月 27 日 上午 7:38:04 PST",
+      "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3863382855"
+    },
+    {
+      "id": "comment_362141388881531004",
+      "source": "Steam 创意工坊",
+      "author": "大壮",
+      "text": "@tuzaoxingr 谢谢你！我看岔了 我马上改一下",
+      "time": "2026 年 12 月 27 日 上午 7:32:00 PST",
+      "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3863382855"
+    },
+    {
+      "id": "comment_362141141430454540",
+      "source": "Steam 创意工坊",
+      "author": "tuzaoxingr",
+      "text": "我想他的意思是，不想要在得到专属机器之前，就碰到矿工卖这些原石，因为高难度的刚开局，这些玩意会污染交易，本来批发还有得赚，这下子哪怕批发也得亏，因为原始砸在手上了，大概这个意思吧",
+      "time": "2026 年 12 月 27 日 上午 6:19:47 PST",
+      "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3863382855"
+    },
+    {
+      "id": "comment_362141141430452103",
+      "source": "Steam 创意工坊",
+      "author": "Cro",
+      "text": "您好，我在使用 v0.1.0 时发现了一个与韩语补丁有关的初始化问题。 调整模组顺序并重启游戏后，韩语无法正常显示。检查 Player.log 发现，RelicItemModule.OnEnable 调用 RelicStateHelper.RegisterLabelerConditions 时，提前访问了 ItemConditionList.conditionLookup，导致原版本地化系统尚未完成初始化就开始加载文本，出现以下异常： System.Exception: Attempting to use an invalid operation handle 随后 ItemConditionList 初始化失败，其他多个模组也出现了类似的连锁错误。 方便的话，能否检查这部分注册逻辑，将 RegisterLabelerConditions 延迟到原版本地化系统及韩语补丁初始化完成之后执行，以避免过早触发静态初始化？ 感谢您的开发与维护！",
+      "time": "2026 年 12 月 27 日 上午 5:45:51 PST",
+      "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3863382855"
+    }
+  ]
+}
