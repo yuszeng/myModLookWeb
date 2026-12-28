@@ -1,8 +1,9 @@
 name: Mod & Posts Monitor
 
 on:
-  schedule:
-    - cron: '*/15 * * * *' # 每 15 分钟执行一次（UTC）
+  # 定时抓取已迁到阿里云 ECS，避免和服务器 crontab 重复执行、互相覆盖数据。
+  # schedule:
+  #   - cron: '*/15 * * * *' # 每 15 分钟执行一次（UTC）
   workflow_dispatch:       # 支持在 Actions 页面手动点“运行”测试
     inputs:
       test_email:
@@ -26,20 +27,8 @@ jobs:
           python-version: '3.11'
           cache: pip
 
-      # 缓存 Chromium，避免每次任务都重新下载浏览器
-      - name: Cache Playwright browsers
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-chromium-${{ hashFiles('.github/workflows/monitor.yml') }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-chromium-
-
       - name: Install dependencies
-        run: |
-          pip install requests beautifulsoup4 playwright
-          # --with-deps 安装 Chromium 运行所需系统库；只装 chromium 以缩短耗时
-          python -m playwright install --with-deps chromium
+        run: pip install requests beautifulsoup4
 
       - name: Run monitor script
         env:

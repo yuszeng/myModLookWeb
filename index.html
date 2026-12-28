@@ -1,247 +1,875 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mod 订阅与评论监控看板</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <style>
-    :root {
-      --bg: #0f1117;
-      --card: #1a1d27;
-      --text: #e6e8ee;
-      --muted: #8b92a5;
-      --accent: #4f8cff;
-      --border: #2a2e3d;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      padding: 24px 16px;
-      max-width: 1200px;
-      margin: 0 auto;
-    }
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 20px;
-    }
-    h1 { font-size: 1.4rem; }
-    .meta { color: var(--muted); font-size: 0.9rem; }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 14px;
-      margin-bottom: 20px;
-    }
-    /* 手机竖屏单列，宽屏按可用宽度自动排成多列 */
-    .chart-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 14px;
-      margin-bottom: 20px;
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px;
-      margin-bottom: 20px;
-    }
-    .chart-grid .card { margin-bottom: 0; }
-    .stat-label { color: var(--muted); font-size: 0.85rem; margin-bottom: 6px; }
-    .stat-val { font-size: 2rem; font-weight: 700; color: #fff; }
-    .stat-diff { font-size: 0.85rem; color: #4ade80; margin-top: 4px; }
-    h2 { font-size: 1.05rem; margin-bottom: 14px; color: #fff; }
-    .chart-wrap { position: relative; height: 240px; }
-    .post-list, .comment-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
-    .post-item, .comment-item {
-      padding: 12px 14px;
-      border-radius: 8px;
-      background: rgba(255,255,255,0.03);
-      border: 1px solid var(--border);
-    }
-    .post-item a, .comment-meta a { color: var(--accent); text-decoration: none; }
-    .post-status { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
-    .comment-meta { font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
-    .comment-text { font-size: 0.95rem; line-height: 1.5; white-space: pre-wrap; }
-
-    @media (min-width: 768px) {
-      .chart-grid {
-        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mod 订阅与评论监控看板</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+      :root {
+        --bg: #0b0d13;
+        --card: #171b26;
+        --card-hover: #1c2130;
+        --text: #e8ebf3;
+        --muted: #8d95a8;
+        --accent: #6ea0ff;
+        --accent-soft: rgba(110, 160, 255, 0.14);
+        --border: rgba(255, 255, 255, 0.08);
+        --shadow: 0 12px 28px rgba(0, 0, 0, 0.24);
+        --subs: #6ea0ff;
+        --favs: #f0b429;
+        --views: #3dd6a5;
       }
-      .chart-wrap { height: 260px; }
-    }
-  </style>
-</head>
-<body>
-  <header>
-    <h1 id="mod-title">Mod 订阅与评论监控看板</h1>
-    <div class="meta" id="updated-at">加载中...</div>
-  </header>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        font-family:
+          "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+          sans-serif;
+        background:
+          radial-gradient(
+            1200px 500px at 10% -10%,
+            rgba(110, 160, 255, 0.16),
+            transparent 55%
+          ),
+          radial-gradient(
+            900px 420px at 100% 0%,
+            rgba(61, 214, 165, 0.08),
+            transparent 50%
+          ),
+          var(--bg);
+        color: var(--text);
+        padding: 16px;
+        overflow: hidden;
+      }
+      .page {
+        width: 100%;
+        max-width: 1440px;
+        height: calc(100vh - 32px);
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-width: 0;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        flex-shrink: 0;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+      .brand-kicker {
+        color: var(--accent);
+        font-size: 0.72rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        margin-bottom: 4px;
+      }
+      h1 {
+        font-size: 1.35rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .brand-sub {
+        color: var(--muted);
+        font-size: 0.8rem;
+        margin-top: 4px;
+      }
+      .meta {
+        color: var(--muted);
+        font-size: 0.82rem;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 8px 14px;
+        white-space: nowrap;
+      }
+      .layout {
+        flex: 1;
+        min-height: 0;
+        min-width: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.85fr);
+        gap: 14px;
+      }
+      .layout > * {
+        min-width: 0;
+      }
+      .panel,
+      .card {
+        background:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 40%),
+          var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        box-shadow: var(--shadow);
+      }
+      .left-col {
+        min-height: 0;
+        min-width: 0;
+        overflow: hidden;
+        display: grid;
+        grid-template-rows: auto auto minmax(0, 1fr);
+        gap: 12px;
+      }
+      .xhh-panel {
+        padding: 12px 14px;
+      }
+      .xhh-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+      .xhh-status {
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+      .xhh-status.ok {
+        color: #4ade80;
+      }
+      .xhh-status.expired {
+        color: #fb7185;
+      }
+      .xhh-btn {
+        border: 1px solid var(--border);
+        background: var(--accent-soft);
+        color: #dbe7ff;
+        border-radius: 999px;
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+      .xhh-list {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .xhh-card {
+        min-width: 0;
+        padding: 10px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--border);
+      }
+      .xhh-card a {
+        color: #fff;
+        text-decoration: none;
+        font-size: 0.82rem;
+        display: block;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .xhh-meta {
+        margin-top: 6px;
+        color: var(--muted);
+        font-size: 0.74rem;
+      }
+      .modal-mask {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.55);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 20;
+      }
+      .modal-mask.show {
+        display: flex;
+      }
+      .modal {
+        width: min(460px, calc(100vw - 32px));
+        background: #171b26;
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 18px;
+      }
+      .modal h3 {
+        margin-bottom: 12px;
+      }
+      .modal label {
+        display: block;
+        color: var(--muted);
+        font-size: 0.78rem;
+        margin: 10px 0 6px;
+      }
+      .modal input,
+      .modal textarea {
+        width: 100%;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: #0f1320;
+        color: #fff;
+        padding: 10px;
+      }
+      .modal textarea {
+        min-height: 110px;
+        resize: vertical;
+      }
+      .modal-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 14px;
+      }
+      .modal-msg {
+        margin-top: 10px;
+        font-size: 0.78rem;
+        color: var(--muted);
+        min-height: 1.2em;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .stat-card {
+        padding: 14px 16px 12px;
+        position: relative;
+        overflow: hidden;
+        min-height: 96px;
+      }
+      .stat-card::before {
+        content: "";
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 3px;
+      }
+      .stat-card.subs::before {
+        background: var(--subs);
+      }
+      .stat-card.favs::before {
+        background: var(--favs);
+      }
+      .stat-card.views::before {
+        background: var(--views);
+      }
+      .stat-label {
+        color: var(--muted);
+        font-size: 0.78rem;
+        margin-bottom: 6px;
+      }
+      .stat-val {
+        font-size: 1.7rem;
+        font-weight: 700;
+        color: #fff;
+        letter-spacing: -0.03em;
+        line-height: 1.1;
+      }
+      .stat-diff {
+        font-size: 0.78rem;
+        color: var(--muted);
+        margin-top: 6px;
+        min-height: 1.1em;
+      }
+      .stat-diff.up {
+        color: #4ade80;
+      }
+      .charts {
+        min-height: 0;
+        min-width: 0;
+        overflow: hidden;
+        display: grid;
+        grid-template-rows: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .card {
+        padding: 12px 14px 10px;
+      }
+      .chart-card {
+        min-height: 0;
+        min-width: 0;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      h2 {
+        font-size: 0.9rem;
+        margin-bottom: 8px;
+        color: #fff;
+        font-weight: 650;
+      }
+      .chart-wrap {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        min-width: 0;
+        overflow: hidden;
+      }
+      .chart-wrap canvas {
+        display: block;
+        max-width: 100%;
+      }
+      .comments-panel {
+        min-height: 0;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .comments-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--border);
+        flex-shrink: 0;
+      }
+      .comments-head h2 {
+        margin: 0;
+      }
+      .comment-count {
+        font-size: 0.78rem;
+        background: var(--accent-soft);
+        color: #c9dbff;
+        border-radius: 999px;
+        padding: 4px 10px;
+      }
+      .comment-list {
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 12px;
+        overflow: auto;
+        min-height: 0;
+      }
+      .comment-item {
+        display: grid;
+        grid-template-columns: 40px minmax(0, 1fr);
+        gap: 12px;
+        padding: 12px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--border);
+      }
+      .comment-item:hover {
+        background: var(--card-hover);
+      }
+      .avatar {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        color: #fff;
+        background: linear-gradient(135deg, #4f7dff, #6ea0ff);
+        overflow: hidden;
+      }
+      .avatar img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .comment-main {
+        min-width: 0;
+      }
+      .comment-author {
+        font-weight: 650;
+        color: #fff;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+      .comment-author a {
+        color: #fff;
+        text-decoration: none;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .comment-author a:hover {
+        text-decoration: underline;
+      }
+      .author-badge {
+        flex-shrink: 0;
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-size: 0.7rem;
+        color: #f0b429;
+        background: rgba(240, 180, 41, 0.14);
+      }
+      .comment-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 10px;
+      }
+      .comment-source,
+      .comment-time,
+      .comment-link {
+        color: var(--muted);
+        font-size: 0.76rem;
+      }
+      .comment-time {
+        flex-shrink: 0;
+        max-width: 46%;
+        text-align: right;
+        line-height: 1.4;
+      }
+      .comment-link {
+        color: var(--accent);
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .comment-link:hover {
+        text-decoration: underline;
+      }
+      .comment-text {
+        margin-top: 8px;
+        font-size: 0.9rem;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        color: #d5dbe8;
+      }
+      .empty-comments {
+        color: var(--muted);
+        text-align: center;
+        padding: 36px 12px;
+      }
 
-  <div class="grid">
-    <div class="card" style="margin-bottom:0">
-      <div class="stat-label">总订阅人数</div>
-      <div class="stat-val" id="subs">-</div>
-      <div class="stat-diff" id="subs-diff"></div>
-    </div>
-    <div class="card" style="margin-bottom:0">
-      <div class="stat-label">收藏数</div>
-      <div class="stat-val" id="favs">-</div>
-    </div>
-    <div class="card" style="margin-bottom:0">
-      <div class="stat-label">总浏览量</div>
-      <div class="stat-val" id="views">-</div>
-    </div>
-  </div>
-
-  <div class="chart-grid">
-    <div class="card">
-      <h2>订阅人数变化趋势</h2>
-      <div class="chart-wrap">
-        <canvas id="subsChart"></canvas>
-      </div>
-    </div>
-    <div class="card">
-      <h2>收藏数变化趋势</h2>
-      <div class="chart-wrap">
-        <canvas id="favsChart"></canvas>
-      </div>
-    </div>
-    <div class="card">
-      <h2>总浏览量变化趋势</h2>
-      <div class="chart-wrap">
-        <canvas id="viewsChart"></canvas>
-      </div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>关联小黑盒帖子</h2>
-    <ul class="post-list" id="post-list"></ul>
-  </div>
-
-  <div class="card">
-    <h2>最新评论动态</h2>
-    <ul class="comment-list" id="comment-list"></ul>
-  </div>
-
-  <script>
-    function escapeHtml(value) {
-      return String(value ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
-
-    function safeUrl(url) {
-      try {
-        const parsed = new URL(url, window.location.href);
-        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-          return parsed.href;
+      @media (max-width: 1080px) {
+        body {
+          overflow: auto;
+          height: auto;
         }
-      } catch (e) {}
-      return '#';
-    }
-
-    function formatNumber(value) {
-      return typeof value === 'number' ? value.toLocaleString() : (value ?? '-');
-    }
-
-    function renderTrendChart(canvasId, label, labels, values, color, fillColor) {
-      new Chart(document.getElementById(canvasId), {
-        type: 'line',
-        data: {
-          labels,
-          datasets: [
-            {
-              label,
-              data: values,
-              borderColor: color,
-              backgroundColor: fillColor,
-              fill: true,
-              tension: 0.25,
-              pointRadius: 2
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: '#8b92a5' } } },
-          scales: {
-            x: { ticks: { color: '#8b92a5', maxTicksLimit: 6 }, grid: { color: '#2a2e3d' } },
-            y: { ticks: { color: '#8b92a5' }, grid: { color: '#2a2e3d' } }
-          }
+        .page {
+          height: auto;
         }
-      });
-    }
-
-    async function loadData() {
-      const res = await fetch('./data.json?t=' + Date.now());
-      if (!res.ok) {
-        document.getElementById('updated-at').textContent = '暂无数据，请先运行一次 GitHub Actions';
-        return;
+        .layout {
+          grid-template-columns: 1fr;
+        }
+        .charts {
+          grid-template-rows: none;
+        }
+        .chart-wrap {
+          height: 200px;
+        }
+        .comments-panel {
+          height: auto;
+          max-height: none;
+        }
+        .comment-list {
+          overflow: visible;
+        }
       }
-      const data = await res.json();
-      const s = data.steam || {};
-      const history = data.history || [];
-
-      document.getElementById('mod-title').textContent = s.title || 'Mod 订阅与评论监控看板';
-      document.getElementById('updated-at').textContent = '最后更新：' + (data.updated_at || '-');
-      document.getElementById('subs').textContent = formatNumber(s.subscriptions);
-      document.getElementById('favs').textContent = formatNumber(s.favorited);
-      document.getElementById('views').textContent = formatNumber(s.views);
-
-      if (history.length >= 2) {
-        const prev = history[history.length - 2].subscriptions;
-        const curr = history[history.length - 1].subscriptions;
-        const diff = curr - prev;
-        document.getElementById('subs-diff').textContent = diff >= 0 ? `较上次 +${diff}` : `较上次 ${diff}`;
+      @media (max-width: 720px) {
+        body {
+          padding: 12px;
+        }
+        header {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+        h1 {
+          font-size: 1.2rem;
+          white-space: normal;
+        }
+        .stats,
+        .xhh-list {
+          grid-template-columns: 1fr;
+        }
+        .comment-time {
+          max-width: none;
+          text-align: left;
+        }
       }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <div class="brand">
+          <div>
+            <div class="brand-kicker">Steam Workshop Monitor</div>
+            <h1 id="mod-title">Mod 订阅与评论监控看板</h1>
+            <div class="brand-sub" id="mod-version">版本信息加载中...</div>
+          </div>
+        </div>
+        <div class="meta" id="updated-at">加载中...</div>
+      </header>
 
-      const labels = history.map(h => h.time);
-      renderTrendChart('subsChart', '订阅人数', labels, history.map(h => h.subscriptions), '#4f8cff', 'rgba(79,140,255,0.12)');
-      renderTrendChart('favsChart', '收藏数', labels, history.map(h => h.favorited), '#f59e0b', 'rgba(245,158,11,0.12)');
-      renderTrendChart('viewsChart', '浏览量', labels, history.map(h => h.views), '#34d399', 'rgba(52,211,153,0.12)');
-
-      const postList = document.getElementById('post-list');
-      (data.posts || []).forEach(p => {
-        const li = document.createElement('li');
-        li.className = 'post-item';
-        li.innerHTML = `<a href="${escapeHtml(safeUrl(p.url))}" target="_blank" rel="noopener">${escapeHtml(p.title || p.id)}</a><div class="post-status">状态：${escapeHtml(p.status)}</div>`;
-        postList.appendChild(li);
-      });
-
-      const commentList = document.getElementById('comment-list');
-      const comments = data.recent_comments || [];
-      if (!comments.length) {
-        commentList.innerHTML = '<li class="comment-item"><div class="comment-text">暂无抓取到的评论</div></li>';
-      } else {
-        comments.forEach(c => {
-          const li = document.createElement('li');
-          li.className = 'comment-item';
-          li.innerHTML = `
-            <div class="comment-meta">
-              <span><strong>${escapeHtml(c.author)}</strong> · ${escapeHtml(c.source)}</span>
-              <span>${escapeHtml(c.time || '')} <a href="${escapeHtml(safeUrl(c.url))}" target="_blank" rel="noopener">查看原文</a></span>
+      <div class="layout">
+        <section class="left-col">
+          <div class="stats">
+            <div class="card stat-card subs">
+              <div class="stat-label">总订阅人数</div>
+              <div class="stat-val" id="subs">-</div>
+              <div class="stat-diff" id="subs-diff">较昨日 -</div>
             </div>
-            <div class="comment-text"></div>
-          `;
-          li.querySelector('.comment-text').textContent = c.text;
-          commentList.appendChild(li);
+            <div class="card stat-card favs">
+              <div class="stat-label">收藏数</div>
+              <div class="stat-val" id="favs">-</div>
+              <div class="stat-diff" id="favs-diff">较昨日 -</div>
+            </div>
+            <div class="card stat-card views">
+              <div class="stat-label">总浏览量</div>
+              <div class="stat-val" id="views">-</div>
+              <div class="stat-diff" id="views-diff">较昨日 -</div>
+            </div>
+          </div>
+
+          <div class="card xhh-panel">
+            <div class="xhh-head">
+              <div>
+                <h2>小黑盒监控</h2>
+                <div class="xhh-status" id="xhh-status">Cookie 状态：未配置</div>
+              </div>
+              <button class="xhh-btn" id="xhh-open" type="button">设置 / 更新 Cookie</button>
+            </div>
+            <div class="xhh-list" id="xhh-list"></div>
+          </div>
+
+          <div class="charts">
+            <div class="card chart-card">
+              <h2>订阅人数变化趋势</h2>
+              <div class="chart-wrap"><canvas id="subsChart"></canvas></div>
+            </div>
+            <div class="card chart-card">
+              <h2>收藏数变化趋势</h2>
+              <div class="chart-wrap"><canvas id="favsChart"></canvas></div>
+            </div>
+            <div class="card chart-card">
+              <h2>总浏览量变化趋势</h2>
+              <div class="chart-wrap"><canvas id="viewsChart"></canvas></div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="panel comments-panel">
+          <div class="comments-head">
+            <h2>最新评论</h2>
+            <div class="comment-count" id="comment-count">0 条</div>
+          </div>
+          <ul class="comment-list" id="comment-list"></ul>
+        </aside>
+      </div>
+    </div>
+
+    <script>
+      function escapeHtml(value) {
+        return String(value ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function safeUrl(url) {
+        try {
+          const parsed = new URL(url, window.location.href);
+          if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+            return parsed.href;
+          }
+        } catch (e) {}
+        return "#";
+      }
+
+      function safeImageUrl(url) {
+        try {
+          const parsed = new URL(url);
+          const host = parsed.hostname;
+          const allowed =
+            parsed.protocol === "https:" &&
+            (host.endsWith(".steamstatic.com") ||
+              host.endsWith(".steamusercontent.com") ||
+              host === "steamstatic.com" ||
+              host === "steamusercontent.com");
+          return allowed ? parsed.href : "";
+        } catch (e) {}
+        return "";
+      }
+
+      function formatNumber(value) {
+        return typeof value === "number"
+          ? value.toLocaleString()
+          : (value ?? "-");
+      }
+
+      function renderDayDiff(elementId, current, previous) {
+        const el = document.getElementById(elementId);
+        if (typeof current !== "number" || typeof previous !== "number") {
+          el.textContent = "较昨日 -";
+          el.classList.remove("up");
+          return;
+        }
+        const diff = current - previous;
+        el.textContent = diff >= 0 ? `较昨日 +${diff}` : `较昨日 ${diff}`;
+        el.classList.toggle("up", diff >= 0);
+      }
+
+      function avatarText(name) {
+        const text = String(name || "评").trim();
+        return text ? text.slice(0, 1) : "评";
+      }
+
+      function renderTrendChart(
+        canvasId,
+        label,
+        labels,
+        values,
+        color,
+        fillColor,
+      ) {
+        new Chart(document.getElementById(canvasId), {
+          type: "line",
+          data: {
+            labels,
+            datasets: [
+              {
+                label,
+                data: values,
+                borderColor: color,
+                backgroundColor: fillColor,
+                fill: true,
+                tension: 0.3,
+                pointRadius: 2,
+                borderWidth: 2,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: {
+                ticks: { color: "#8d95a8", maxTicksLimit: 6 },
+                grid: { color: "rgba(255,255,255,0.05)" },
+              },
+              y: {
+                ticks: { color: "#8d95a8" },
+                grid: { color: "rgba(255,255,255,0.05)" },
+              },
+            },
+          },
         });
       }
-    }
-    loadData();
-  </script>
-</body>
+
+      async function loadData() {
+        const res = await fetch("./data.json?t=" + Date.now());
+        if (!res.ok) {
+          document.getElementById("updated-at").textContent =
+            "暂无数据，请先在服务器运行一次监控";
+          return;
+        }
+        const data = await res.json();
+        const s = data.steam || {};
+        const history = data.history || [];
+
+        document.getElementById("mod-title").textContent =
+          s.title || "Mod 订阅与评论监控看板";
+        document.getElementById("updated-at").textContent =
+          "看板更新：" + (data.updated_at || "-");
+        document.getElementById("mod-version").textContent =
+          "模组更新：" +
+          (s.time_updated_text || "-") +
+          "  ·  文件大小：" +
+          (s.file_size_text || "-");
+        document.getElementById("subs").textContent = formatNumber(
+          s.subscriptions,
+        );
+        document.getElementById("favs").textContent = formatNumber(s.favorited);
+        document.getElementById("views").textContent = formatNumber(s.views);
+        // 面板新增按自然日对比：取昨天最后一条记录，而不是上一次 5 分钟检测
+        const today = String(data.updated_at || "").slice(0, 10);
+        let yesterdayPoint = null;
+        history.forEach((item) => {
+          const day = String(item.time || "").slice(0, 10);
+          if (day && today && day < today) {
+            yesterdayPoint = item;
+          }
+        });
+        renderDayDiff("subs-diff", s.subscriptions, yesterdayPoint && yesterdayPoint.subscriptions);
+        renderDayDiff("favs-diff", s.favorited, yesterdayPoint && yesterdayPoint.favorited);
+        renderDayDiff("views-diff", s.views, yesterdayPoint && yesterdayPoint.views);
+
+        const labels = history.map((h) => h.time);
+        renderTrendChart(
+          "subsChart",
+          "订阅人数",
+          labels,
+          history.map((h) => h.subscriptions),
+          "#6ea0ff",
+          "rgba(110,160,255,0.14)",
+        );
+        renderTrendChart(
+          "favsChart",
+          "收藏数",
+          labels,
+          history.map((h) => h.favorited),
+          "#f0b429",
+          "rgba(240,180,41,0.14)",
+        );
+        renderTrendChart(
+          "viewsChart",
+          "浏览量",
+          labels,
+          history.map((h) => h.views),
+          "#3dd6a5",
+          "rgba(61,214,165,0.14)",
+        );
+
+        renderXhh(data.xhh || {});
+
+        const commentList = document.getElementById("comment-list");
+        const comments = data.recent_comments || [];
+        document.getElementById("comment-count").textContent =
+          comments.length + " 条";
+        if (!comments.length) {
+          commentList.innerHTML =
+            '<li class="empty-comments">暂无抓取到的评论</li>';
+        } else {
+          comments.forEach((c) => {
+            const li = document.createElement("li");
+            li.className = "comment-item";
+            const avatarUrl = safeImageUrl(c.avatar || "");
+            const authorUrl = safeUrl(c.author_url || c.url);
+            const badge = c.is_author
+              ? '<span class="author-badge">作者</span>'
+              : "";
+            li.innerHTML = `
+            <div class="avatar"></div>
+            <div class="comment-main">
+              <div class="comment-top">
+                <div class="comment-author">
+                  <a href="${escapeHtml(authorUrl)}" target="_blank" rel="noopener">${escapeHtml(c.author)}</a>${badge}
+                </div>
+                <div class="comment-time">${escapeHtml(c.time || "")}</div>
+              </div>
+              <div class="comment-source">
+                ${escapeHtml(c.source || "Steam 创意工坊")}
+                · <a class="comment-link" href="${escapeHtml(safeUrl(c.url))}" target="_blank" rel="noopener">原文</a>
+              </div>
+              <div class="comment-text"></div>
+            </div>
+          `;
+            const avatarBox = li.querySelector(".avatar");
+            if (avatarUrl) {
+              const img = document.createElement("img");
+              img.src = avatarUrl;
+              img.alt = c.author || "头像";
+              img.referrerPolicy = "no-referrer";
+              img.onerror = () => {
+                avatarBox.textContent = avatarText(c.author);
+              };
+              avatarBox.appendChild(img);
+            } else {
+              avatarBox.textContent = avatarText(c.author);
+            }
+            li.querySelector(".comment-text").textContent = c.text;
+            commentList.appendChild(li);
+          });
+        }
+      }
+      function cookieStatusText(status) {
+        if (status === "ok") return "正常";
+        if (status === "expired") return "已过期";
+        return "未配置";
+      }
+
+      function renderXhh(xhh) {
+        const status = xhh.cookie_status || "missing";
+        const statusEl = document.getElementById("xhh-status");
+        statusEl.textContent = "Cookie 状态：" + cookieStatusText(status);
+        statusEl.className = "xhh-status " + status;
+
+        const list = document.getElementById("xhh-list");
+        const posts = xhh.posts || [];
+        if (!posts.length) {
+          list.innerHTML = '<div class="xhh-meta">暂无小黑盒监控页面</div>';
+          return;
+        }
+        list.innerHTML = posts
+          .map((post) => {
+            const title = escapeHtml(post.title || post.link_id || "小黑盒帖子");
+            const url = escapeHtml(safeUrl(post.url || "#"));
+            const meta = post.ok
+              ? `浏览 ${formatNumber(post.views)} · 点赞 ${formatNumber(post.likes)} · 评论 ${formatNumber(post.comments)}`
+              : "暂无数据";
+            return `<div class="xhh-card"><a href="${url}" target="_blank" rel="noopener">${title}</a><div class="xhh-meta">${meta}</div></div>`;
+          })
+          .join("");
+      }
+
+      const modal = document.getElementById("xhh-modal");
+      document.getElementById("xhh-open").addEventListener("click", () => {
+        modal.classList.add("show");
+      });
+      document.getElementById("xhh-cancel").addEventListener("click", () => {
+        modal.classList.remove("show");
+      });
+      document.getElementById("xhh-save").addEventListener("click", async () => {
+        const msg = document.getElementById("xhh-msg");
+        const adminToken = document.getElementById("xhh-token").value.trim();
+        const cookie = document.getElementById("xhh-cookie").value.trim();
+        if (!adminToken || !cookie) {
+          msg.textContent = "请填写管理密码和 Cookie";
+          return;
+        }
+        msg.textContent = "正在提交...";
+        try {
+          // 走同域 /api，避免 8080 页面去请求 8787 时被跨域或混合内容拦住
+          const res = await fetch("/api/xhh-cookie", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Admin-Token": adminToken,
+            },
+            body: JSON.stringify({ cookie }),
+          });
+          const result = await res.json();
+          if (!res.ok || !result.ok) {
+            msg.textContent = result.error || result.message || "更新失败";
+            return;
+          }
+          msg.textContent = "更新成功：" + (result.message || "Cookie 有效");
+          document.getElementById("xhh-cookie").value = "";
+          loadData();
+        } catch (e) {
+          msg.textContent = "请求失败，请确认接口服务已启动";
+        }
+      });
+
+      loadData();
+    </script>
+    <div class="modal-mask" id="xhh-modal">
+      <div class="modal">
+        <h3>设置 / 更新小黑盒 Cookie</h3>
+        <label for="xhh-token">管理密码</label>
+        <input id="xhh-token" type="password" autocomplete="off" />
+        <label for="xhh-cookie">小黑盒 Cookie</label>
+        <textarea id="xhh-cookie" placeholder="粘贴浏览器里的 Cookie"></textarea>
+        <div class="modal-msg" id="xhh-msg"></div>
+        <div class="modal-actions">
+          <button class="xhh-btn" id="xhh-cancel" type="button">取消</button>
+          <button class="xhh-btn" id="xhh-save" type="button">保存并测试</button>
+        </div>
+      </div>
+    </div>
+  </body>
 </html>
