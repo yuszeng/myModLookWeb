@@ -1,10 +1,10 @@
 {
-  "updated_at": "2026-12-28 16:10",
+  "updated_at": "2026-12-28 16:21",
   "steam": {
     "title": "旧时代遗物 / Relic Archive",
-    "subscriptions": 191,
+    "subscriptions": 192,
     "favorited": 28,
-    "views": 613,
+    "views": 614,
     "time_updated": 1798387755
   },
   "history": [
@@ -13,6 +13,12 @@
       "subscriptions": 191,
       "favorited": 28,
       "views": 613
+    },
+    {
+      "time": "2026-12-28 16:21",
+      "subscriptions": 192,
+      "favorited": 28,
+      "views": 614
     }
   ],
   "posts": [
