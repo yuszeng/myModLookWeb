@@ -810,11 +810,21 @@
         return Number.isNaN(date.getTime()) ? null : date;
       }
 
-      function findYesterdayPoint(history, today) {
+      function historyHasXhh(item) {
+        const snapshot = item && item.xhh;
+        return Boolean(
+          snapshot &&
+            typeof snapshot === "object" &&
+            Object.keys(snapshot).length,
+        );
+      }
+
+      function findYesterdayPoint(history, today, requireXhh) {
         let yesterdayPoint = null;
         (history || []).forEach((item) => {
           const day = String(item.time || "").slice(0, 10);
           if (day && today && day < today) {
+            if (requireXhh && !historyHasXhh(item)) return;
             yesterdayPoint = item;
           }
         });
@@ -830,7 +840,7 @@
         });
       }
 
-      function findHourAgoPoint(history, nowText) {
+      function findHourAgoPoint(history, nowText, requireXhh) {
         const now = parseHistoryTime(nowText);
         if (!now) return null;
         const target = now.getTime() - 60 * 60 * 1000;
@@ -838,6 +848,8 @@
         (history || []).forEach((item) => {
           const pointTime = parseHistoryTime(item.time);
           if (pointTime && pointTime.getTime() <= target) {
+            // 小黑盒对比要跳过没有帖子快照的历史点，否则会一直显示 -
+            if (requireXhh && !historyHasXhh(item)) return;
             hourAgoPoint = item;
           }
         });
@@ -1355,7 +1367,11 @@
           fullLabels,
         );
 
-        renderXhh(data.xhh || {}, yesterdayPoint, hourAgoPoint);
+        renderXhh(
+          data.xhh || {},
+          findYesterdayPoint(history, today, true),
+          findHourAgoPoint(history, data.updated_at, true),
+        );
 
         dashboardPosts = ((data.xhh && data.xhh.posts) || []).filter(
           (post) => post && post.link_id,

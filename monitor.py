@@ -668,6 +668,24 @@ def _history_xhh_posts(point):
     return posts
 
 
+def _history_has_xhh(point):
+    snapshot = (point or {}).get("xhh") or {}
+    return isinstance(snapshot, dict) and bool(snapshot)
+
+
+def _xhh_history_snapshot(posts, previous_snapshot=None):
+    """抓取失败时沿用上次快照，避免历史里出现空洞，较上小时对不上。"""
+    snapshot = dict(previous_snapshot or {})
+    for post in posts or []:
+        if post.get("ok") and post.get("link_id"):
+            snapshot[str(post.get("link_id"))] = {
+                "views": post.get("views"),
+                "likes": post.get("likes"),
+                "comments": post.get("comments"),
+            }
+    return snapshot
+
+
 def build_new_comment_email(
     now_cn,
     steam_info,
@@ -683,8 +701,13 @@ def build_new_comment_email(
     today = str(now_cn or "")[:10]
     yesterday_point = _find_yesterday_point(history, today) or {}
     hour_ago_point = _find_hour_ago_point(history, now_cn) or {}
-    yesterday_xhh = _history_xhh_posts(yesterday_point)
-    hour_xhh = _history_xhh_posts(hour_ago_point)
+    # 小黑盒快照可能缺记，对比时跳过没有帖子数据的历史点
+    yesterday_xhh = _history_xhh_posts(
+        _find_yesterday_point(history, today, require_xhh=True)
+    )
+    hour_xhh = _history_xhh_posts(
+        _find_hour_ago_point(history, now_cn, require_xhh=True)
+    )
 
     def plain_stat(label, key):
         current = steam_info.get(key)
@@ -968,17 +991,19 @@ def _trim_history(history, keep_days=HISTORY_KEEP_DAYS):
     return trimmed[-HISTORY_LIMIT:]
 
 
-def _find_yesterday_point(history, today):
+def _find_yesterday_point(history, today, require_xhh=False):
     """取今天之前最后一条历史，作为较昨日对比点。"""
     yesterday_point = None
     for item in history or []:
         day = str(item.get("time") or "")[:10]
         if day and today and day < today:
+            if require_xhh and not _history_has_xhh(item):
+                continue
             yesterday_point = item
     return yesterday_point
 
 
-def _find_hour_ago_point(history, now_text):
+def _find_hour_ago_point(history, now_text, require_xhh=False):
     """取一小时前最近的一条历史，作为较上小时对比点。"""
     now = _parse_history_time(now_text)
     if not now:
@@ -988,6 +1013,8 @@ def _find_hour_ago_point(history, now_text):
     for item in history or []:
         point_time = _parse_history_time(item.get("time"))
         if point_time and point_time <= target:
+            if require_xhh and not _history_has_xhh(item):
+                continue
             hour_ago_point = item
     return hour_ago_point
 
@@ -1333,21 +1360,18 @@ def main():
 
     # 追加历史趋势，只保留最近 3 天，折线图也按这个窗口展示
     history = data.get("history", [])
+    previous_xhh_snapshot = {}
+    for item in reversed(history):
+        if _history_has_xhh(item):
+            previous_xhh_snapshot = item.get("xhh") or {}
+            break
     history.append({
         "time": now_cn,
         "subscriptions": steam_info["subscriptions"],
         "favorited": steam_info["favorited"],
         "views": steam_info["views"],
-        # 记下小黑盒当时的数据，看板才能按自然日算“较昨日”
-        "xhh": {
-            str(post.get("link_id")): {
-                "views": post.get("views"),
-                "likes": post.get("likes"),
-                "comments": post.get("comments"),
-            }
-            for post in xhh_posts
-            if post.get("ok") and post.get("link_id")
-        },
+        # 记下小黑盒当时的数据，看板才能算“较昨日 / 较上小时”
+        "xhh": _xhh_history_snapshot(xhh_posts, previous_xhh_snapshot),
     })
     history = _trim_history(history)
 
