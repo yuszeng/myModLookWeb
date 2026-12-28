@@ -28,6 +28,7 @@
       html,
       body {
         height: 100%;
+        overflow: hidden;
       }
       body {
         font-family:
@@ -58,6 +59,7 @@
         flex-direction: column;
         gap: 14px;
         min-width: 0;
+        overflow: hidden;
       }
       header {
         display: flex;
@@ -103,11 +105,12 @@
       }
       .layout {
         flex: 1;
-        min-height: 0;
         min-width: 0;
+        min-height: 0;
         display: grid;
         grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.85fr);
         gap: 14px;
+        align-items: stretch;
       }
       .layout > * {
         min-width: 0;
@@ -122,15 +125,20 @@
         box-shadow: var(--shadow);
       }
       .left-col {
-        min-height: 0;
         min-width: 0;
-        overflow: hidden;
-        display: grid;
-        grid-template-rows: auto auto minmax(0, 1fr);
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
         gap: 12px;
+        overflow-x: hidden;
+        overflow-y: auto;
       }
       .xhh-panel {
         padding: 12px 14px;
+        flex-shrink: 0;
+      }
+      .left-col > .stats {
+        flex-shrink: 0;
       }
       .xhh-head {
         display: flex;
@@ -159,7 +167,7 @@
       }
       .xhh-list {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: 1fr;
         gap: 10px;
       }
       .xhh-card {
@@ -177,6 +185,39 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        margin-bottom: 8px;
+      }
+      .xhh-stats {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .xhh-stat {
+        min-width: 0;
+        padding: 10px 12px 8px;
+        position: relative;
+        overflow: hidden;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--border);
+      }
+      .xhh-stat::before {
+        content: "";
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 3px;
+      }
+      .xhh-stat.views::before {
+        background: var(--views);
+      }
+      .xhh-stat.likes::before {
+        background: var(--favs);
+      }
+      .xhh-stat.comments::before {
+        background: var(--subs);
+      }
+      .xhh-stat .stat-val {
+        font-size: 1.45rem;
       }
       .xhh-meta {
         margin-top: 6px;
@@ -275,29 +316,29 @@
         line-height: 1.1;
       }
       .stat-diff {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 12px;
         font-size: 0.78rem;
         color: var(--muted);
         margin-top: 6px;
         min-height: 1.1em;
       }
-      .stat-diff.up {
+      .stat-diff .up {
         color: #4ade80;
       }
       .charts {
-        min-height: 0;
+        flex: none;
         min-width: 0;
-        overflow: hidden;
         display: grid;
-        grid-template-rows: repeat(3, minmax(0, 1fr));
         gap: 12px;
       }
       .card {
         padding: 12px 14px 10px;
       }
       .chart-card {
-        min-height: 0;
+        min-height: 220px;
         min-width: 0;
-        overflow: hidden;
         display: flex;
         flex-direction: column;
       }
@@ -309,10 +350,9 @@
       }
       .chart-wrap {
         position: relative;
-        flex: 1;
-        min-height: 0;
+        height: 180px;
+        min-height: 180px;
         min-width: 0;
-        overflow: hidden;
       }
       .chart-wrap canvas {
         display: block;
@@ -330,12 +370,37 @@
         justify-content: space-between;
         align-items: center;
         gap: 12px;
-        padding: 14px 16px;
-        border-bottom: 1px solid var(--border);
+        padding: 14px 16px 10px;
         flex-shrink: 0;
       }
       .comments-head h2 {
         margin: 0;
+      }
+      .comment-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 0 16px 12px;
+        border-bottom: 1px solid var(--border);
+        flex-shrink: 0;
+      }
+      .comment-filter {
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.03);
+        color: var(--muted);
+        border-radius: 999px;
+        padding: 5px 10px;
+        cursor: pointer;
+        font-size: 0.76rem;
+        max-width: 100%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .comment-filter.active {
+        background: var(--accent-soft);
+        color: #dbe7ff;
+        border-color: rgba(110, 160, 255, 0.35);
       }
       .comment-count {
         font-size: 0.78rem;
@@ -362,8 +427,40 @@
         background: rgba(255, 255, 255, 0.03);
         border: 1px solid var(--border);
       }
+      .comment-block {
+        display: contents;
+      }
       .comment-item:hover {
         background: var(--card-hover);
+      }
+      .comment-replies {
+        margin-top: 10px;
+        padding: 8px 10px 8px 12px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.035);
+        border-left: 3px solid rgba(110, 160, 255, 0.35);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .comment-reply-item {
+        display: grid;
+        grid-template-columns: 28px minmax(0, 1fr);
+        gap: 8px;
+      }
+      .comment-reply-item + .comment-reply-item {
+        padding-top: 10px;
+        border-top: 1px solid var(--border);
+      }
+      .comment-reply-item .avatar {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        font-size: 0.75rem;
+      }
+      .comment-reply-item .comment-text {
+        margin-top: 4px;
+        font-size: 0.84rem;
       }
       .avatar {
         width: 40px;
@@ -418,16 +515,44 @@
         gap: 10px;
       }
       .comment-source,
-      .comment-time,
       .comment-link {
         color: var(--muted);
         font-size: 0.76rem;
       }
+      .comment-source {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 6px;
+      }
+      .source-tag {
+        display: inline-block;
+        padding: 1px 7px;
+        border-radius: 999px;
+        font-size: 0.7rem;
+        font-weight: 650;
+        line-height: 1.5;
+      }
+      .source-tag.steam {
+        color: #9ec0ff;
+        background: rgba(110, 160, 255, 0.16);
+      }
+      .source-tag.xhh {
+        color: #ffb086;
+        background: rgba(255, 138, 76, 0.16);
+      }
+      .source-title {
+        color: var(--muted);
+      }
       .comment-time {
-        flex-shrink: 0;
-        max-width: 46%;
-        text-align: right;
+        display: block;
+        margin-top: 6px;
         line-height: 1.4;
+        color: #f0b429;
+        font-size: 0.76rem;
+        font-weight: 600;
+        letter-spacing: 0.01em;
       }
       .comment-link {
         color: var(--accent);
@@ -437,6 +562,11 @@
       .comment-link:hover {
         text-decoration: underline;
       }
+      .comment-reply {
+        margin-top: 6px;
+        color: var(--muted);
+        font-size: 0.76rem;
+      }
       .comment-text {
         margin-top: 8px;
         font-size: 0.9rem;
@@ -445,6 +575,13 @@
         overflow-wrap: anywhere;
         color: #d5dbe8;
       }
+      .comment-emoji {
+        width: 22px;
+        height: 22px;
+        vertical-align: -5px;
+        margin: 0 1px;
+        display: inline-block;
+      }
       .empty-comments {
         color: var(--muted);
         text-align: center;
@@ -452,21 +589,30 @@
       }
 
       @media (max-width: 1080px) {
+        html,
         body {
           overflow: auto;
           height: auto;
         }
         .page {
           height: auto;
+          overflow: visible;
         }
         .layout {
           grid-template-columns: 1fr;
         }
+        .left-col {
+          overflow: visible;
+        }
         .charts {
           grid-template-rows: none;
         }
+        .chart-card {
+          min-height: 220px;
+        }
         .chart-wrap {
           height: 200px;
+          min-height: 200px;
         }
         .comments-panel {
           height: auto;
@@ -489,12 +635,11 @@
           white-space: normal;
         }
         .stats,
-        .xhh-list {
+        .xhh-stats {
           grid-template-columns: 1fr;
         }
         .comment-time {
-          max-width: none;
-          text-align: left;
+          font-size: 0.76rem;
         }
       }
     </style>
@@ -518,17 +663,17 @@
             <div class="card stat-card subs">
               <div class="stat-label">总订阅人数</div>
               <div class="stat-val" id="subs">-</div>
-              <div class="stat-diff" id="subs-diff">较昨日 -</div>
+              <div class="stat-diff" id="subs-diff"><span>较昨日 -</span><span>较上小时 -</span></div>
             </div>
             <div class="card stat-card favs">
               <div class="stat-label">收藏数</div>
               <div class="stat-val" id="favs">-</div>
-              <div class="stat-diff" id="favs-diff">较昨日 -</div>
+              <div class="stat-diff" id="favs-diff"><span>较昨日 -</span><span>较上小时 -</span></div>
             </div>
             <div class="card stat-card views">
               <div class="stat-label">总浏览量</div>
               <div class="stat-val" id="views">-</div>
-              <div class="stat-diff" id="views-diff">较昨日 -</div>
+              <div class="stat-diff" id="views-diff"><span>较昨日 -</span><span>较上小时 -</span></div>
             </div>
           </div>
 
@@ -545,15 +690,15 @@
 
           <div class="charts">
             <div class="card chart-card">
-              <h2>订阅人数变化趋势</h2>
+              <h2>订阅人数变化趋势（近3天）</h2>
               <div class="chart-wrap"><canvas id="subsChart"></canvas></div>
             </div>
             <div class="card chart-card">
-              <h2>收藏数变化趋势</h2>
+              <h2>收藏数变化趋势（近3天）</h2>
               <div class="chart-wrap"><canvas id="favsChart"></canvas></div>
             </div>
             <div class="card chart-card">
-              <h2>总浏览量变化趋势</h2>
+              <h2>总浏览量变化趋势（近3天）</h2>
               <div class="chart-wrap"><canvas id="viewsChart"></canvas></div>
             </div>
           </div>
@@ -564,6 +709,7 @@
             <h2>最新评论</h2>
             <div class="comment-count" id="comment-count">0 条</div>
           </div>
+          <div class="comment-filters" id="comment-filters"></div>
           <ul class="comment-list" id="comment-list"></ul>
         </aside>
       </div>
@@ -605,15 +751,25 @@
       }
 
       function safeImageUrl(url) {
+        const text = String(url || "").trim();
+        // 本地表情走同域相对路径，避免再去请求小黑盒 CDN
+        if (/^emojis\/[A-Za-z0-9._-]+$/.test(text)) {
+          return text;
+        }
         try {
-          const parsed = new URL(url);
+          const parsed = new URL(text);
           const host = parsed.hostname;
           const allowed =
             parsed.protocol === "https:" &&
             (host.endsWith(".steamstatic.com") ||
               host.endsWith(".steamusercontent.com") ||
               host === "steamstatic.com" ||
-              host === "steamusercontent.com");
+              host === "steamusercontent.com" ||
+              host.endsWith(".xiaoheihe.cn") ||
+              host.endsWith(".max-c.com") ||
+              host.endsWith(".heybox.hk") ||
+              host === "xiaoheihe.cn" ||
+              host === "max-c.com");
           return allowed ? parsed.href : "";
         } catch (e) {}
         return "";
@@ -625,21 +781,432 @@
           : (value ?? "-");
       }
 
-      function renderDayDiff(elementId, current, previous) {
-        const el = document.getElementById(elementId);
+      function metricDiffInfo(label, current, previous) {
         if (typeof current !== "number" || typeof previous !== "number") {
-          el.textContent = "较昨日 -";
-          el.classList.remove("up");
-          return;
+          return { text: `${label} -`, up: false };
         }
         const diff = current - previous;
-        el.textContent = diff >= 0 ? `较昨日 +${diff}` : `较昨日 ${diff}`;
-        el.classList.toggle("up", diff >= 0);
+        return {
+          text: diff >= 0 ? `${label} +${diff}` : `${label} ${diff}`,
+          up: diff >= 0,
+        };
+      }
+
+      function renderMetricDiffs(elementId, current, dayPrevious, hourPrevious) {
+        const el = document.getElementById(elementId);
+        const day = metricDiffInfo("较昨日", current, dayPrevious);
+        const hour = metricDiffInfo("较上小时", current, hourPrevious);
+        el.innerHTML =
+          `<span class="${day.up ? "up" : ""}">${day.text}</span>` +
+          `<span class="${hour.up ? "up" : ""}">${hour.text}</span>`;
+      }
+
+      function parseHistoryTime(timeText) {
+        const matched = String(timeText || "").match(
+          /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/,
+        );
+        if (!matched) return null;
+        const date = new Date(`${matched[1]}T${matched[2]}:00+08:00`);
+        return Number.isNaN(date.getTime()) ? null : date;
+      }
+
+      function findYesterdayPoint(history, today) {
+        let yesterdayPoint = null;
+        (history || []).forEach((item) => {
+          const day = String(item.time || "").slice(0, 10);
+          if (day && today && day < today) {
+            yesterdayPoint = item;
+          }
+        });
+        return yesterdayPoint;
+      }
+
+      function historyWithinDays(history, days, nowText) {
+        const now = parseHistoryTime(nowText) || new Date();
+        const cutoff = now.getTime() - days * 24 * 60 * 60 * 1000;
+        return (history || []).filter((item) => {
+          const pointTime = parseHistoryTime(item.time);
+          return pointTime && pointTime.getTime() >= cutoff;
+        });
+      }
+
+      function findHourAgoPoint(history, nowText) {
+        const now = parseHistoryTime(nowText);
+        if (!now) return null;
+        const target = now.getTime() - 60 * 60 * 1000;
+        let hourAgoPoint = null;
+        (history || []).forEach((item) => {
+          const pointTime = parseHistoryTime(item.time);
+          if (pointTime && pointTime.getTime() <= target) {
+            hourAgoPoint = item;
+          }
+        });
+        return hourAgoPoint;
       }
 
       function avatarText(name) {
         const text = String(name || "评").trim();
         return text ? text.slice(0, 1) : "评";
+      }
+
+      function isXhhComment(comment) {
+        const id = String((comment && comment.id) || "");
+        const source = String((comment && comment.source) || "");
+        return id.startsWith("xhh_") || source.startsWith("小黑盒");
+      }
+
+      function formatCommentTime(value) {
+        const text = String(value || "").trim();
+        if (/^\d{10,13}$/.test(text)) {
+          let ts = Number(text);
+          if (ts > 1e12) ts = Math.floor(ts / 1000);
+          const date = new Date(ts * 1000);
+          if (!Number.isNaN(date.getTime())) {
+            const parts = new Intl.DateTimeFormat("zh-CN", {
+              timeZone: "Asia/Shanghai",
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false,
+            }).formatToParts(date);
+            const pick = (type) =>
+              (parts.find((part) => part.type === type) || {}).value || "";
+            return `${pick("year")}-${pick("month")}-${pick("day")} ${pick("hour")}:${pick("minute")}`;
+          }
+        }
+        return text;
+      }
+
+      function collectDashboardComments(data) {
+        const recent = data.recent_comments || [];
+        // 新脚本会把小黑盒评论写进 recent_comments；旧 data.json 则从帖子里补齐
+        let comments;
+        const recentXhh = recent.filter(isXhhComment);
+        const postsHaveThreads = ((data.xhh && data.xhh.posts) || []).some((post) =>
+          (post.recent_comments || []).some((comment) => comment.root_id),
+        );
+        if (recentXhh.length && recentXhh.every((comment) => comment.root_id)) {
+          comments = recent.map((comment) => ({
+            ...comment,
+            time: formatCommentTime(comment.time),
+          }));
+        } else if (postsHaveThreads) {
+          const steamComments = recent.filter((comment) => !isXhhComment(comment));
+          const xhhComments = [];
+          ((data.xhh && data.xhh.posts) || []).forEach((post) => {
+            (post.recent_comments || []).forEach((comment) => {
+              xhhComments.push({
+                ...comment,
+                source: comment.source || `小黑盒 · ${post.title || "帖子"}`,
+                url: comment.url || post.url,
+              });
+            });
+          });
+          comments = steamComments
+            .concat(xhhComments)
+            .map((comment) => ({
+              ...comment,
+              time: formatCommentTime(comment.time),
+            }))
+            .sort((a, b) => String(b.time || "").localeCompare(String(a.time || "")));
+        } else if (recent.some(isXhhComment)) {
+          comments = recent.map((comment) => ({
+            ...comment,
+            time: formatCommentTime(comment.time),
+          }));
+        } else {
+          const xhhComments = [];
+          ((data.xhh && data.xhh.posts) || []).forEach((post) => {
+            (post.recent_comments || []).forEach((comment) => {
+              xhhComments.push({
+                ...comment,
+                source: comment.source || `小黑盒 · ${post.title || "帖子"}`,
+                url: comment.url || post.url,
+                time: formatCommentTime(comment.time),
+              });
+            });
+          });
+          comments = recent
+            .concat(xhhComments)
+            .sort((a, b) => String(b.time || "").localeCompare(String(a.time || "")));
+        }
+        return comments.filter(shouldDisplayComment);
+      }
+
+      function isNestedComment(comment) {
+        if (comment && comment.reply_to) return true;
+        const rootId = String((comment && comment.root_id) || "");
+        const commentId = String((comment && comment.id) || "");
+        return Boolean(rootId && commentId && rootId !== commentId);
+      }
+
+      function shouldDisplayComment(comment) {
+        if (!comment || !comment.is_author) return true;
+        // Steam 作者评论继续隐藏；小黑盒只展示作者的楼中楼
+        return isXhhComment(comment) && isNestedComment(comment);
+      }
+
+      function commentRootId(comment) {
+        return String((comment && (comment.root_id || comment.id)) || "");
+      }
+
+      function groupCommentThreads(comments) {
+        const threads = [];
+        const threadMap = {};
+        (comments || []).forEach((comment) => {
+          if (!isXhhComment(comment)) {
+            threads.push({
+              root: comment,
+              replies: [],
+              latest: comment.time || "",
+            });
+            return;
+          }
+          const rootId = commentRootId(comment);
+          if (!threadMap[rootId]) {
+            threadMap[rootId] = { root: null, replies: [], latest: "" };
+            threads.push(threadMap[rootId]);
+          }
+          const thread = threadMap[rootId];
+          if (!isNestedComment(comment) || comment.id === rootId) {
+            thread.root = comment;
+          } else {
+            thread.replies.push(comment);
+          }
+          if (String(comment.time || "") > String(thread.latest || "")) {
+            thread.latest = comment.time || "";
+          }
+        });
+        threads.forEach((thread) => {
+          thread.replies.sort((a, b) =>
+            String(a.time || "").localeCompare(String(b.time || "")),
+          );
+        });
+        return threads
+          .filter((thread) => thread.root || thread.replies.length)
+          .sort((a, b) => String(b.latest || "").localeCompare(String(a.latest || "")));
+      }
+
+      function shanghaiDateParts(date) {
+        const parts = new Intl.DateTimeFormat("zh-CN", {
+          timeZone: "Asia/Shanghai",
+          year: "numeric",
+          month: "numeric",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).formatToParts(date);
+        const pick = (type) =>
+          (parts.find((part) => part.type === type) || {}).value || "";
+        return {
+          year: pick("year"),
+          month: pick("month"),
+          day: pick("day"),
+          hour: pick("hour"),
+          minute: pick("minute"),
+        };
+      }
+
+      function prettyCommentTime(value) {
+        const raw = formatCommentTime(value);
+        const date = parseHistoryTime(raw);
+        if (!date) return raw;
+        const diff = Date.now() - date.getTime();
+        if (diff < 45 * 1000) return "刚刚";
+        if (diff < 60 * 60 * 1000) {
+          return Math.max(1, Math.floor(diff / 60000)) + " 分钟前";
+        }
+        if (diff < 24 * 60 * 60 * 1000) {
+          return Math.max(1, Math.floor(diff / 3600000)) + " 小时前";
+        }
+        const current = shanghaiDateParts(new Date());
+        const target = shanghaiDateParts(date);
+        const clock = `${target.hour}:${target.minute}`;
+        const yesterday = shanghaiDateParts(new Date(Date.now() - 24 * 60 * 60 * 1000));
+        if (
+          target.year === yesterday.year &&
+          target.month === yesterday.month &&
+          target.day === yesterday.day
+        ) {
+          return `昨天 ${clock}`;
+        }
+        if (target.year === current.year) {
+          return `${target.month}月${target.day}日 ${clock}`;
+        }
+        return `${target.year}年${target.month}月${target.day}日`;
+      }
+
+      function shortPostTitle(title) {
+        const text = String(title || "小黑盒文章").trim();
+        return text.length > 10 ? text.slice(0, 10) + "…" : text;
+      }
+
+      function commentLinkId(comment) {
+        const id = String((comment && comment.id) || "");
+        const matched = id.match(/^xhh_(\d+)_/);
+        if (matched) return matched[1];
+        const urlMatched = String((comment && comment.url) || "").match(/\/link\/(\d+)/);
+        return urlMatched ? urlMatched[1] : "";
+      }
+
+      function filterComments(comments, filterId) {
+        if (!filterId || filterId === "all") return comments;
+        if (filterId === "steam") {
+          return comments.filter((comment) => !isXhhComment(comment));
+        }
+        return comments.filter((comment) => commentLinkId(comment) === filterId);
+      }
+
+      let dashboardComments = [];
+      let dashboardPosts = [];
+      let dashboardEmojiMap = {};
+      let commentFilter = "all";
+
+      function renderCommentText(element, text) {
+        element.textContent = "";
+        const parts = String(text || "").split(/(\[[A-Za-z0-9]+_[^\[\]]+\])/g);
+        parts.forEach((part) => {
+          const matched = part.match(/^\[([A-Za-z0-9]+)_([^\[\]]+)\]$/);
+          const emojiUrl = matched
+            ? safeImageUrl(dashboardEmojiMap[`${matched[1]}_${matched[2]}`] || "")
+            : "";
+          if (!emojiUrl) {
+            element.appendChild(document.createTextNode(part));
+            return;
+          }
+          const img = document.createElement("img");
+          img.className = "comment-emoji";
+          img.src = emojiUrl;
+          img.alt = part;
+          img.referrerPolicy = "no-referrer";
+          img.onerror = () => {
+            img.replaceWith(document.createTextNode(part));
+          };
+          element.appendChild(img);
+        });
+      }
+
+      function renderCommentFilters() {
+        const box = document.getElementById("comment-filters");
+        const filters = [
+          { id: "all", label: "全部" },
+          { id: "steam", label: "Steam 评论" },
+        ].concat(
+          dashboardPosts.map((post) => ({
+            id: String(post.link_id || ""),
+            label: shortPostTitle(post.title || post.link_id),
+            title: post.title || post.link_id || "小黑盒文章",
+          })),
+        );
+        box.innerHTML = filters
+          .filter((item) => item.id)
+          .map((item) => {
+            const active = item.id === commentFilter ? " active" : "";
+            const title = escapeHtml(item.title || item.label);
+            return `<button class="comment-filter${active}" type="button" data-filter="${escapeHtml(item.id)}" title="${title}">${escapeHtml(item.label)}</button>`;
+          })
+          .join("");
+      }
+
+      function fillAvatar(avatarBox, comment) {
+        const avatarUrl = safeImageUrl(comment.avatar || "");
+        if (avatarUrl) {
+          const img = document.createElement("img");
+          img.src = avatarUrl;
+          img.alt = comment.author || "头像";
+          img.referrerPolicy = "no-referrer";
+          img.onerror = () => {
+            avatarBox.textContent = avatarText(comment.author);
+          };
+          avatarBox.appendChild(img);
+        } else {
+          avatarBox.textContent = avatarText(comment.author);
+        }
+      }
+
+      function createCommentBody(comment, isReply) {
+        const wrap = document.createElement("div");
+        wrap.className = isReply ? "comment-reply-item" : "comment-block";
+        const authorUrl = safeUrl(comment.author_url || comment.url);
+        const badge = comment.is_author
+          ? '<span class="author-badge">作者</span>'
+          : "";
+        const rawTime = formatCommentTime(comment.time);
+        const xhhComment = isXhhComment(comment);
+        const sourceTitle = xhhComment
+          ? String(comment.source || "").replace(/^小黑盒\s*·\s*/, "")
+          : "";
+        const sourceHtml = isReply
+          ? ""
+          : `<div class="comment-source">
+              <span class="source-tag ${xhhComment ? "xhh" : "steam"}">${xhhComment ? "小黑盒" : "Steam"}</span>
+              ${sourceTitle ? `<span class="source-title">${escapeHtml(sourceTitle)}</span>` : ""}
+              <a class="comment-link" href="${escapeHtml(safeUrl(comment.url))}" target="_blank" rel="noopener">原文</a>
+            </div>`;
+        wrap.innerHTML = `
+          <div class="avatar"></div>
+          <div class="comment-main">
+            <div class="comment-top">
+              <div class="comment-author">
+                <a href="${escapeHtml(authorUrl)}" target="_blank" rel="noopener">${escapeHtml(comment.author)}</a>${badge}
+              </div>
+            </div>
+            ${
+              isReply
+                ? comment.reply_to
+                  ? `<div class="comment-reply">回复 ${escapeHtml(comment.reply_to)}</div>`
+                  : ""
+                : `${sourceHtml}
+                  ${comment.reply_to ? `<div class="comment-reply">回复 ${escapeHtml(comment.reply_to)}</div>` : ""}`
+            }
+            <div class="comment-text"></div>
+            <div class="comment-time" title="${escapeHtml(rawTime)}">${escapeHtml(prettyCommentTime(comment.time))}</div>
+          </div>
+        `;
+        fillAvatar(wrap.querySelector(".avatar"), comment);
+        renderCommentText(wrap.querySelector(".comment-text"), comment.text);
+        return wrap;
+      }
+
+      function renderCommentList() {
+        const commentList = document.getElementById("comment-list");
+        const comments = filterComments(dashboardComments, commentFilter);
+        const threads = groupCommentThreads(comments);
+        commentList.innerHTML = "";
+        document.getElementById("comment-count").textContent =
+          comments.length + " 条";
+        if (!threads.length) {
+          commentList.innerHTML =
+            '<li class="empty-comments">暂无抓取到的评论</li>';
+          return;
+        }
+        threads.forEach((thread) => {
+          const li = document.createElement("li");
+          li.className = "comment-item";
+          const head = thread.root || thread.replies[0];
+          const replies = thread.root ? thread.replies : thread.replies.slice(1);
+          const headBlock = createCommentBody(head, !thread.root);
+          li.appendChild(headBlock.querySelector(".avatar"));
+          const main = headBlock.querySelector(".comment-main");
+          if (replies.length) {
+            const replyBox = document.createElement("div");
+            replyBox.className = "comment-replies";
+            replies.forEach((reply) => {
+              replyBox.appendChild(createCommentBody(reply, true));
+            });
+            main.appendChild(replyBox);
+          }
+          li.appendChild(main);
+          commentList.appendChild(li);
+        });
+      }
+
+      function formatChartLabel(timeText) {
+        // 横轴只保留月日和时分，避免年份把刻度挤在一起
+        return String(timeText || "").replace(/^\d{4}-/, "");
       }
 
       function renderTrendChart(
@@ -649,6 +1216,7 @@
         values,
         color,
         fillColor,
+        fullLabels,
       ) {
         new Chart(document.getElementById(canvasId), {
           type: "line",
@@ -663,6 +1231,8 @@
                 fill: true,
                 tension: 0.3,
                 pointRadius: 2,
+                pointHoverRadius: 5,
+                pointHitRadius: 10,
                 borderWidth: 2,
               },
             ],
@@ -670,7 +1240,27 @@
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
+            interaction: { mode: "index", intersect: false },
+            hover: { mode: "index", intersect: false },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                enabled: true,
+                callbacks: {
+                  title(items) {
+                    const index = items[0] ? items[0].dataIndex : 0;
+                    return (fullLabels && fullLabels[index]) || (items[0] && items[0].label) || "";
+                  },
+                  label(item) {
+                    const value =
+                      typeof item.raw === "number"
+                        ? item.raw.toLocaleString()
+                        : item.formattedValue;
+                    return `${item.dataset.label}: ${value}`;
+                  },
+                },
+              },
+            },
             scales: {
               x: {
                 ticks: { color: "#8d95a8", maxTicksLimit: 6 },
@@ -712,94 +1302,74 @@
         document.getElementById("views").textContent = formatNumber(s.views);
         // 面板新增按自然日对比：取昨天最后一条记录，而不是上一次 5 分钟检测
         const today = String(data.updated_at || "").slice(0, 10);
-        let yesterdayPoint = null;
-        history.forEach((item) => {
-          const day = String(item.time || "").slice(0, 10);
-          if (day && today && day < today) {
-            yesterdayPoint = item;
-          }
-        });
-        renderDayDiff("subs-diff", s.subscriptions, yesterdayPoint && yesterdayPoint.subscriptions);
-        renderDayDiff("favs-diff", s.favorited, yesterdayPoint && yesterdayPoint.favorited);
-        renderDayDiff("views-diff", s.views, yesterdayPoint && yesterdayPoint.views);
+        const yesterdayPoint = findYesterdayPoint(history, today);
+        const hourAgoPoint = findHourAgoPoint(history, data.updated_at);
+        renderMetricDiffs(
+          "subs-diff",
+          s.subscriptions,
+          yesterdayPoint && yesterdayPoint.subscriptions,
+          hourAgoPoint && hourAgoPoint.subscriptions,
+        );
+        renderMetricDiffs(
+          "favs-diff",
+          s.favorited,
+          yesterdayPoint && yesterdayPoint.favorited,
+          hourAgoPoint && hourAgoPoint.favorited,
+        );
+        renderMetricDiffs(
+          "views-diff",
+          s.views,
+          yesterdayPoint && yesterdayPoint.views,
+          hourAgoPoint && hourAgoPoint.views,
+        );
 
-        const labels = history.map((h) => h.time);
+        // 对比数字仍用完整历史；折线图最多画最近 3 天
+        const chartHistory = historyWithinDays(history, 3, data.updated_at);
+        const fullLabels = chartHistory.map((h) => h.time);
+        const labels = fullLabels.map(formatChartLabel);
         renderTrendChart(
           "subsChart",
           "订阅人数",
           labels,
-          history.map((h) => h.subscriptions),
+          chartHistory.map((h) => h.subscriptions),
           "#6ea0ff",
           "rgba(110,160,255,0.14)",
+          fullLabels,
         );
         renderTrendChart(
           "favsChart",
           "收藏数",
           labels,
-          history.map((h) => h.favorited),
+          chartHistory.map((h) => h.favorited),
           "#f0b429",
           "rgba(240,180,41,0.14)",
+          fullLabels,
         );
         renderTrendChart(
           "viewsChart",
           "浏览量",
           labels,
-          history.map((h) => h.views),
+          chartHistory.map((h) => h.views),
           "#3dd6a5",
           "rgba(61,214,165,0.14)",
+          fullLabels,
         );
 
-        renderXhh(data.xhh || {});
+        renderXhh(data.xhh || {}, yesterdayPoint, hourAgoPoint);
 
-        const commentList = document.getElementById("comment-list");
-        const comments = data.recent_comments || [];
-        document.getElementById("comment-count").textContent =
-          comments.length + " 条";
-        if (!comments.length) {
-          commentList.innerHTML =
-            '<li class="empty-comments">暂无抓取到的评论</li>';
-        } else {
-          comments.forEach((c) => {
-            const li = document.createElement("li");
-            li.className = "comment-item";
-            const avatarUrl = safeImageUrl(c.avatar || "");
-            const authorUrl = safeUrl(c.author_url || c.url);
-            const badge = c.is_author
-              ? '<span class="author-badge">作者</span>'
-              : "";
-            li.innerHTML = `
-            <div class="avatar"></div>
-            <div class="comment-main">
-              <div class="comment-top">
-                <div class="comment-author">
-                  <a href="${escapeHtml(authorUrl)}" target="_blank" rel="noopener">${escapeHtml(c.author)}</a>${badge}
-                </div>
-                <div class="comment-time">${escapeHtml(c.time || "")}</div>
-              </div>
-              <div class="comment-source">
-                ${escapeHtml(c.source || "Steam 创意工坊")}
-                · <a class="comment-link" href="${escapeHtml(safeUrl(c.url))}" target="_blank" rel="noopener">原文</a>
-              </div>
-              <div class="comment-text"></div>
-            </div>
-          `;
-            const avatarBox = li.querySelector(".avatar");
-            if (avatarUrl) {
-              const img = document.createElement("img");
-              img.src = avatarUrl;
-              img.alt = c.author || "头像";
-              img.referrerPolicy = "no-referrer";
-              img.onerror = () => {
-                avatarBox.textContent = avatarText(c.author);
-              };
-              avatarBox.appendChild(img);
-            } else {
-              avatarBox.textContent = avatarText(c.author);
-            }
-            li.querySelector(".comment-text").textContent = c.text;
-            commentList.appendChild(li);
-          });
+        dashboardPosts = ((data.xhh && data.xhh.posts) || []).filter(
+          (post) => post && post.link_id,
+        );
+        dashboardEmojiMap = data.emoji_map || {};
+        dashboardComments = collectDashboardComments(data);
+        const validFilters = ["all", "steam"].concat(
+          dashboardPosts.map((post) => String(post.link_id)),
+        );
+        if (!validFilters.includes(commentFilter)) {
+          commentFilter = "all";
         }
+        renderCommentFilters();
+        renderCommentList();
       }
       function cookieStatusText(status) {
         if (status === "ok") return "正常";
@@ -807,7 +1377,23 @@
         return "未配置";
       }
 
-      function renderXhh(xhh) {
+      function renderXhhStat(kind, label, value, dayPrevious, hourPrevious) {
+        const current = typeof value === "number" ? value : null;
+        const day = metricDiffInfo("较昨日", current, dayPrevious);
+        const hour = metricDiffInfo("较上小时", current, hourPrevious);
+        return `
+          <div class="xhh-stat ${kind}">
+            <div class="stat-label">${label}</div>
+            <div class="stat-val">${formatNumber(current)}</div>
+            <div class="stat-diff">
+              <span class="${day.up ? "up" : ""}">${day.text}</span>
+              <span class="${hour.up ? "up" : ""}">${hour.text}</span>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderXhh(xhh, yesterdayPoint, hourAgoPoint) {
         const status = xhh.cookie_status || "missing";
         const statusEl = document.getElementById("xhh-status");
         statusEl.textContent = "Cookie 状态：" + cookieStatusText(status);
@@ -819,17 +1405,29 @@
           list.innerHTML = '<div class="xhh-meta">暂无小黑盒监控页面</div>';
           return;
         }
+        const yesterdayXhh = (yesterdayPoint && yesterdayPoint.xhh) || {};
+        const hourAgoXhh = (hourAgoPoint && hourAgoPoint.xhh) || {};
         list.innerHTML = posts
           .map((post) => {
             const title = escapeHtml(post.title || post.link_id || "小黑盒帖子");
             const url = escapeHtml(safeUrl(post.url || "#"));
-            const meta = post.ok
-              ? `浏览 ${formatNumber(post.views)} · 点赞 ${formatNumber(post.likes)} · 评论 ${formatNumber(post.comments)}`
-              : "暂无数据";
-            return `<div class="xhh-card"><a href="${url}" target="_blank" rel="noopener">${title}</a><div class="xhh-meta">${meta}</div></div>`;
+            if (!post.ok) {
+              return `<div class="xhh-card"><a href="${url}" target="_blank" rel="noopener">${title}</a><div class="xhh-meta">暂无数据</div></div>`;
+            }
+            const previous = yesterdayXhh[String(post.link_id)] || {};
+            const hourPrevious = hourAgoXhh[String(post.link_id)] || {};
+            return `<div class="xhh-card"><a href="${url}" target="_blank" rel="noopener">${title}</a><div class="xhh-stats">${renderXhhStat("views", "浏览量", post.views, previous.views, hourPrevious.views)}${renderXhhStat("likes", "点赞", post.likes, previous.likes, hourPrevious.likes)}${renderXhhStat("comments", "评论", post.comments, previous.comments, hourPrevious.comments)}</div></div>`;
           })
           .join("");
       }
+
+      document.getElementById("comment-filters").addEventListener("click", (event) => {
+        const button = event.target.closest(".comment-filter");
+        if (!button) return;
+        commentFilter = button.getAttribute("data-filter") || "all";
+        renderCommentFilters();
+        renderCommentList();
+      });
 
       const modal = document.getElementById("xhh-modal");
       document.getElementById("xhh-open").addEventListener("click", () => {
