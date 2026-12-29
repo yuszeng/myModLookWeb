@@ -4,208 +4,782 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Mod 订阅与评论监控看板</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2360a5fa'/%3E%3Cstop offset='100%25' stop-color='%2334d399'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%230b0f18'/%3E%3Cpath d='M14 42 L26 30 L36 36 L50 20' fill='none' stroke='url(%23g)' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='50' cy='20' r='4' fill='%23f5b942'/%3E%3C/svg%3E"
+    />
     <style>
       :root {
-        --bg: #0b0d13;
-        --card: #171b26;
-        --card-hover: #1c2130;
-        --text: #e8ebf3;
-        --muted: #8d95a8;
-        --accent: #6ea0ff;
-        --accent-soft: rgba(110, 160, 255, 0.14);
+        --bg: #080b11;
+        --card: rgba(19, 25, 37, 0.86);
+        --card-hover: rgba(28, 36, 53, 0.94);
+        --surface: rgba(255, 255, 255, 0.032);
+        --surface-strong: rgba(255, 255, 255, 0.062);
+        --text: #eef2fa;
+        --text-soft: #cfd7e6;
+        --muted: #8a95ac;
+        --muted-dim: #636f88;
         --border: rgba(255, 255, 255, 0.08);
-        --shadow: 0 12px 28px rgba(0, 0, 0, 0.24);
-        --subs: #6ea0ff;
-        --favs: #f0b429;
-        --views: #3dd6a5;
+        --border-strong: rgba(255, 255, 255, 0.14);
+        --border-top: rgba(255, 255, 255, 0.13);
+        --shadow: 0 18px 42px rgba(0, 0, 0, 0.36);
+
+        --subs: #60a5fa;
+        --subs-soft: rgba(96, 165, 250, 0.14);
+        --favs: #f5b942;
+        --favs-soft: rgba(245, 185, 66, 0.14);
+        --views: #34d399;
+        --views-soft: rgba(52, 211, 153, 0.14);
+        --xhh: #fb923c;
+        --xhh-soft: rgba(251, 146, 60, 0.14);
+        --up: #4ade80;
+        --up-bg: rgba(74, 222, 128, 0.12);
+        --down: #fb7185;
+        --down-bg: rgba(251, 113, 133, 0.12);
+        --warn: #fbbf24;
+        --warn-bg: rgba(251, 191, 36, 0.12);
+
+        --radius-xl: 20px;
+        --radius-lg: 16px;
+        --radius-md: 12px;
       }
+
       * {
         box-sizing: border-box;
         margin: 0;
         padding: 0;
       }
-      html,
-      body {
-        height: 100%;
-        overflow: hidden;
+
+      html {
+        color-scheme: dark;
       }
+
       body {
+        min-height: 100vh;
         font-family:
-          "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
-          sans-serif;
-        background:
-          radial-gradient(
-            1200px 500px at 10% -10%,
-            rgba(110, 160, 255, 0.16),
-            transparent 55%
-          ),
-          radial-gradient(
-            900px 420px at 100% 0%,
-            rgba(61, 214, 165, 0.08),
-            transparent 50%
-          ),
-          var(--bg);
+          "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
         color: var(--text);
-        padding: 16px;
-        overflow: hidden;
+        background-color: var(--bg);
+        background-image:
+          radial-gradient(900px 440px at 8% -6%, rgba(96, 165, 250, 0.14), transparent 60%),
+          radial-gradient(760px 400px at 94% -4%, rgba(52, 211, 153, 0.1), transparent 58%),
+          radial-gradient(680px 460px at 48% 108%, rgba(251, 146, 60, 0.06), transparent 62%),
+          radial-gradient(rgba(255, 255, 255, 0.036) 1px, transparent 1px);
+        background-size: 100% 100%, 100% 100%, 100% 100%, 24px 24px;
+        background-attachment: fixed;
+        padding: 18px 20px 28px;
+        -webkit-font-smoothing: antialiased;
+        line-height: 1.5;
       }
+
+      .tnum {
+        font-variant-numeric: tabular-nums;
+      }
+
+      * {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(138, 149, 172, 0.28) transparent;
+      }
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: rgba(138, 149, 172, 0.28);
+        border-radius: 999px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: rgba(138, 149, 172, 0.45);
+      }
+
       .page {
         width: 100%;
-        max-width: 1440px;
-        height: calc(100vh - 32px);
+        max-width: 1500px;
         margin: 0 auto;
         display: flex;
         flex-direction: column;
-        gap: 14px;
-        min-width: 0;
-        overflow: hidden;
+        gap: 16px;
       }
-      header {
+
+      .panel,
+      .card {
+        background:
+          linear-gradient(
+            180deg,
+            rgba(255, 255, 255, 0.042) 0%,
+            rgba(255, 255, 255, 0.01) 36%,
+            transparent 100%
+          ),
+          var(--card);
+        border: 1px solid var(--border);
+        border-top-color: var(--border-top);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+      }
+
+      /* Header */
+      .topbar {
         display: flex;
         justify-content: space-between;
         align-items: center;
         gap: 16px;
-        flex-shrink: 0;
+        padding: 14px 18px;
+        border-radius: var(--radius-xl);
       }
+
       .brand {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: 14px;
         min-width: 0;
       }
-      .brand-kicker {
-        color: var(--accent);
-        font-size: 0.72rem;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        margin-bottom: 4px;
+
+      .mod-cover {
+        width: 54px;
+        height: 54px;
+        border-radius: 14px;
+        flex-shrink: 0;
+        background: linear-gradient(135deg, #1d2b48, #141c2c);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+        overflow: hidden;
+        display: grid;
+        place-items: center;
+        color: var(--subs);
       }
-      h1 {
-        font-size: 1.35rem;
+      .mod-cover img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .brand-info {
+        min-width: 0;
+      }
+
+      .brand-kicker-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 3px;
+        flex-wrap: wrap;
+      }
+
+      .brand-kicker {
+        color: var(--subs);
+        font-size: 0.7rem;
         font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+
+      .live-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.7rem;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: var(--up-bg);
+        color: var(--up);
+        border: 1px solid rgba(74, 222, 128, 0.22);
+      }
+      .live-pill.stale {
+        background: var(--warn-bg);
+        color: var(--warn);
+        border-color: rgba(251, 191, 36, 0.25);
+      }
+      .live-pill.error {
+        background: var(--down-bg);
+        color: var(--down);
+        border-color: rgba(251, 113, 133, 0.25);
+      }
+
+      .live-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+        position: relative;
+      }
+      .live-pill:not(.stale):not(.error) .live-dot::after {
+        content: "";
+        position: absolute;
+        inset: -3px;
+        border-radius: 50%;
+        border: 1.5px solid currentColor;
+        animation: pulseRing 2.2s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+      }
+
+      @keyframes pulseRing {
+        0% {
+          transform: scale(0.75);
+          opacity: 0.85;
+        }
+        100% {
+          transform: scale(2);
+          opacity: 0;
+        }
+      }
+
+      .title-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      h1 {
+        font-size: 1.32rem;
+        font-weight: 750;
         letter-spacing: -0.02em;
+        color: #fff;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .brand-sub {
-        color: var(--muted);
-        font-size: 0.8rem;
-        margin-top: 4px;
-      }
-      .meta {
-        color: var(--muted);
-        font-size: 0.82rem;
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid var(--border);
+
+      .workshop-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+        font-size: 0.74rem;
+        font-weight: 600;
+        color: #bfd8ff;
+        text-decoration: none;
+        padding: 3px 9px;
         border-radius: 999px;
-        padding: 8px 14px;
-        white-space: nowrap;
+        background: rgba(96, 165, 250, 0.12);
+        border: 1px solid rgba(96, 165, 250, 0.24);
+        transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
       }
-      .layout {
-        flex: 1;
-        min-width: 0;
-        min-height: 0;
-        display: grid;
-        grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.85fr);
-        gap: 14px;
-        align-items: stretch;
+      .workshop-link:hover {
+        background: rgba(96, 165, 250, 0.22);
+        border-color: rgba(96, 165, 250, 0.42);
+        transform: translateY(-1px);
       }
-      .layout > * {
-        min-width: 0;
+
+      .brand-meta {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px 14px;
+        margin-top: 5px;
+        color: var(--muted);
+        font-size: 0.78rem;
       }
-      .panel,
-      .card {
-        background:
-          linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 40%),
-          var(--card);
-        border: 1px solid var(--border);
-        border-radius: 16px;
-        box-shadow: var(--shadow);
+      .meta-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
       }
-      .left-col {
-        min-width: 0;
-        min-height: 0;
+      .meta-chip strong {
+        color: var(--text-soft);
+        font-weight: 600;
+      }
+
+      .topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-shrink: 0;
+      }
+
+      .update-badge {
         display: flex;
         flex-direction: column;
+        align-items: flex-end;
+        padding: 6px 12px;
+        border-radius: 12px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        font-size: 0.76rem;
+        line-height: 1.35;
+      }
+      .update-badge-main {
+        color: var(--text-soft);
+        font-weight: 600;
+      }
+      .update-badge-sub {
+        color: var(--muted);
+        font-size: 0.71rem;
+      }
+
+      /* Buttons */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        border: 1px solid var(--border-strong);
+        background: var(--surface-strong);
+        color: var(--text);
+        border-radius: 11px;
+        padding: 8px 13px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        font-family: inherit;
+        cursor: pointer;
+        transition:
+          background 0.18s ease,
+          border-color 0.18s ease,
+          transform 0.15s ease;
+        white-space: nowrap;
+      }
+      .btn:hover:not(:disabled) {
+        background: rgba(255, 255, 255, 0.1);
+        border-color: rgba(255, 255, 255, 0.22);
+        transform: translateY(-1px);
+      }
+      .btn:active:not(:disabled) {
+        transform: translateY(0);
+      }
+      .btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      .btn:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--subs);
+        outline-offset: 2px;
+      }
+      .btn-primary {
+        background: linear-gradient(135deg, #3b82f6, #2563eb);
+        border-color: rgba(147, 197, 253, 0.4);
+        color: #fff;
+        box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28);
+      }
+      .btn-primary:hover:not(:disabled) {
+        background: linear-gradient(135deg, #4b8ff7, #2f6ef0);
+      }
+      .btn-accent {
+        background: var(--subs-soft);
+        border-color: rgba(96, 165, 250, 0.3);
+        color: #d7e7ff;
+      }
+      .btn-accent:hover:not(:disabled) {
+        background: rgba(96, 165, 250, 0.22);
+        border-color: rgba(96, 165, 250, 0.5);
+      }
+      .btn-ghost {
+        background: var(--surface);
+        border-color: var(--border);
+        color: var(--text-soft);
+      }
+      .btn.active-toggle {
+        background: rgba(52, 211, 153, 0.14);
+        border-color: rgba(52, 211, 153, 0.34);
+        color: #9bf3d0;
+      }
+      .btn-sm {
+        padding: 5px 10px;
+        font-size: 0.74rem;
+        border-radius: 9px;
+      }
+
+      .spin {
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* Main 2-column layout */
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.46fr) minmax(370px, 0.94fr);
+        gap: 16px;
+        align-items: start;
+      }
+
+      .left-col {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        min-width: 0;
+      }
+
+      /* Steam KPI Cards */
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .stat-card {
+        position: relative;
+        overflow: hidden;
+        padding: 16px 18px 14px;
+        transition: transform 0.2s ease, border-color 0.2s ease;
+      }
+      .stat-card:hover {
+        transform: translateY(-2px);
+        border-color: var(--border-strong);
+      }
+      .stat-card::before {
+        content: "";
+        position: absolute;
+        inset: 0 0 auto 0;
+        height: 2px;
+      }
+      .stat-card::after {
+        content: "";
+        position: absolute;
+        top: -36px;
+        right: -36px;
+        width: 112px;
+        height: 112px;
+        border-radius: 50%;
+        filter: blur(28px);
+        opacity: 0.16;
+        pointer-events: none;
+      }
+      .stat-card.subs::before,
+      .stat-card.subs::after {
+        background: var(--subs);
+      }
+      .stat-card.favs::before,
+      .stat-card.favs::after {
+        background: var(--favs);
+      }
+      .stat-card.views::before,
+      .stat-card.views::after {
+        background: var(--views);
+      }
+
+      .stat-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+
+      .stat-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--muted);
+        font-size: 0.8rem;
+        font-weight: 600;
+      }
+
+      .stat-icon {
+        width: 28px;
+        height: 28px;
+        border-radius: 9px;
+        display: grid;
+        place-items: center;
+      }
+      .stat-card.subs .stat-icon {
+        background: var(--subs-soft);
+        color: var(--subs);
+      }
+      .stat-card.favs .stat-icon {
+        background: var(--favs-soft);
+        color: var(--favs);
+      }
+      .stat-card.views .stat-icon {
+        background: var(--views-soft);
+        color: var(--views);
+      }
+
+      .stat-val {
+        font-size: 2.02rem;
+        font-weight: 800;
+        color: #fff;
+        letter-spacing: -0.035em;
+        line-height: 1.1;
+      }
+
+      .diff-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 10px;
+      }
+
+      .diff-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        font-size: 0.72rem;
+        font-weight: 650;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: var(--surface-strong);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .diff-chip.up {
+        background: var(--up-bg);
+        color: var(--up);
+      }
+      .diff-chip.down {
+        background: var(--down-bg);
+        color: var(--down);
+      }
+
+      .stat-foot {
+        margin-top: 11px;
+        padding-top: 9px;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.73rem;
+        color: var(--muted);
+      }
+      .stat-foot strong {
+        color: var(--text-soft);
+        font-weight: 650;
+      }
+
+      /* Section headers */
+      .section-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
         gap: 12px;
-        overflow-x: hidden;
-        overflow-y: auto;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
       }
+
+      .section-title-group {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        flex-wrap: wrap;
+      }
+
+      h2 {
+        font-size: 0.96rem;
+        font-weight: 700;
+        color: #fff;
+        letter-spacing: -0.01em;
+      }
+
+      .pill-tag {
+        font-size: 0.71rem;
+        font-weight: 600;
+        color: var(--muted);
+        background: var(--surface-strong);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 2px 9px;
+      }
+
+      .segmented {
+        display: inline-flex;
+        padding: 3px;
+        border-radius: 10px;
+        background: rgba(9, 12, 18, 0.72);
+        border: 1px solid var(--border);
+        gap: 2px;
+      }
+
+      .seg-btn {
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        font-size: 0.74rem;
+        font-weight: 600;
+        font-family: inherit;
+        padding: 5px 10px;
+        border-radius: 7px;
+        cursor: pointer;
+        transition: background 0.16s ease, color 0.16s ease;
+      }
+      .seg-btn:hover {
+        color: var(--text);
+      }
+      .seg-btn.active {
+        background: rgba(96, 165, 250, 0.18);
+        color: #dbeafe;
+        box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.3);
+      }
+
+      /* Xiaoheihe Section */
       .xhh-panel {
-        padding: 12px 14px;
-        flex-shrink: 0;
+        padding: 16px 18px;
       }
-      .left-col > .stats {
-        flex-shrink: 0;
-      }
+
       .xhh-head {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        gap: 10px;
-        margin-bottom: 10px;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
       }
-      .xhh-status {
-        font-size: 0.78rem;
+
+      .xhh-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.73rem;
+        font-weight: 650;
+        padding: 3px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--surface-strong);
         color: var(--muted);
       }
-      .xhh-status.ok {
-        color: #4ade80;
+      .xhh-badge.ok {
+        background: var(--up-bg);
+        border-color: rgba(74, 222, 128, 0.28);
+        color: var(--up);
       }
-      .xhh-status.expired {
-        color: #fb7185;
+      .xhh-badge.expired {
+        background: var(--down-bg);
+        border-color: rgba(251, 113, 133, 0.28);
+        color: var(--down);
       }
-      .xhh-btn {
+      .xhh-badge.error {
+        background: var(--warn-bg);
+        border-color: rgba(251, 191, 36, 0.28);
+        color: var(--warn);
+      }
+      .xhh-badge-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+
+      .xhh-summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        margin-bottom: 12px;
+        padding: 9px 12px;
+        border-radius: 11px;
+        background: rgba(11, 15, 23, 0.56);
         border: 1px solid var(--border);
-        background: var(--accent-soft);
-        color: #dbe7ff;
-        border-radius: 999px;
-        padding: 6px 12px;
-        cursor: pointer;
+        font-size: 0.77rem;
+        color: var(--muted);
       }
+      .xhh-summary strong {
+        color: var(--text);
+        font-weight: 700;
+      }
+      .xhh-summary .up {
+        color: var(--up);
+        font-weight: 650;
+      }
+
       .xhh-list {
         display: grid;
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 10px;
       }
+
       .xhh-card {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 10px;
         min-width: 0;
-        padding: 10px;
-        border-radius: 12px;
-        background: rgba(255, 255, 255, 0.03);
+        padding: 12px 13px;
+        border-radius: 13px;
+        background: rgba(11, 15, 23, 0.58);
         border: 1px solid var(--border);
+        transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
       }
-      .xhh-card a {
-        color: #fff;
+      .xhh-card:hover {
+        background: rgba(22, 29, 44, 0.86);
+        border-color: rgba(251, 146, 60, 0.34);
+        transform: translateY(-1px);
+      }
+      .xhh-card.selected {
+        border-color: rgba(251, 146, 60, 0.55);
+        box-shadow: inset 0 0 0 1px rgba(251, 146, 60, 0.2);
+      }
+
+      .xhh-card-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 8px;
+      }
+
+      .xhh-card-title {
+        color: var(--text);
         text-decoration: none;
-        font-size: 0.82rem;
-        display: block;
-        white-space: nowrap;
+        font-size: 0.83rem;
+        font-weight: 650;
+        line-height: 1.4;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
         overflow: hidden;
-        text-overflow: ellipsis;
-        margin-bottom: 8px;
+        flex: 1;
+        min-width: 0;
       }
+      .xhh-card-title:hover {
+        color: #ffd3ae;
+      }
+
+      .xhh-card-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+      }
+
+      .xhh-filter-link {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--muted);
+        border-radius: 7px;
+        padding: 2px 7px;
+        font-size: 0.69rem;
+        font-weight: 600;
+        font-family: inherit;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      .xhh-filter-link:hover,
+      .xhh-card.selected .xhh-filter-link {
+        background: var(--xhh-soft);
+        border-color: rgba(251, 146, 60, 0.42);
+        color: #ffd0a6;
+      }
+
       .xhh-stats {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 8px;
+        gap: 7px;
       }
+
       .xhh-stat {
         min-width: 0;
-        padding: 10px 12px 8px;
+        padding: 8px 9px 7px;
         position: relative;
         overflow: hidden;
-        border-radius: 12px;
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.028);
+        border: 1px solid rgba(255, 255, 255, 0.06);
       }
       .xhh-stat::before {
         content: "";
         position: absolute;
         inset: 0 auto 0 0;
-        width: 3px;
+        width: 2.5px;
       }
       .xhh-stat.views::before {
         background: var(--views);
@@ -216,262 +790,444 @@
       .xhh-stat.comments::before {
         background: var(--subs);
       }
-      .xhh-stat .stat-val {
-        font-size: 1.45rem;
-      }
-      .xhh-meta {
-        margin-top: 6px;
+
+      .xhh-stat-label {
+        font-size: 0.68rem;
         color: var(--muted);
+      }
+      .xhh-stat-val {
+        font-size: 1.18rem;
+        font-weight: 760;
+        color: #fff;
+        letter-spacing: -0.02em;
+        line-height: 1.25;
+        margin-top: 1px;
+      }
+      .xhh-stat-diffs {
+        margin-top: 4px;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        font-size: 0.67rem;
+        color: var(--muted-dim);
+        line-height: 1.35;
+      }
+      .xhh-stat-diffs .up {
+        color: var(--up);
+      }
+      .xhh-stat-diffs .down {
+        color: var(--down);
+      }
+
+      .xhh-empty-card {
+        grid-column: 1 / -1;
+        padding: 18px 14px;
+        border-radius: 12px;
+        background: rgba(11, 15, 23, 0.44);
+        border: 1px dashed rgba(255, 255, 255, 0.11);
+        color: var(--muted);
+        font-size: 0.8rem;
+      }
+
+      .xhh-card-err {
         font-size: 0.74rem;
+        color: var(--muted);
+        padding-top: 6px;
+        border-top: 1px solid rgba(255, 255, 255, 0.05);
       }
-      .modal-mask {
-        position: fixed;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.55);
-        display: none;
+
+      /* Charts Section */
+      .charts-section {
+        padding: 16px 18px 18px;
+      }
+
+      .trends-controls {
+        display: flex;
         align-items: center;
-        justify-content: center;
-        z-index: 20;
-      }
-      .modal-mask.show {
-        display: flex;
-      }
-      .modal {
-        width: min(460px, calc(100vw - 32px));
-        background: #171b26;
-        border: 1px solid var(--border);
-        border-radius: 16px;
-        padding: 18px;
-      }
-      .modal h3 {
-        margin-bottom: 12px;
-      }
-      .modal label {
-        display: block;
-        color: var(--muted);
-        font-size: 0.78rem;
-        margin: 10px 0 6px;
-      }
-      .modal input,
-      .modal textarea {
-        width: 100%;
-        border-radius: 10px;
-        border: 1px solid var(--border);
-        background: #0f1320;
-        color: #fff;
-        padding: 10px;
-      }
-      .modal textarea {
-        min-height: 110px;
-        resize: vertical;
-      }
-      .modal-actions {
-        display: flex;
-        justify-content: flex-end;
         gap: 8px;
-        margin-top: 14px;
-      }
-      .modal-msg {
-        margin-top: 10px;
-        font-size: 0.78rem;
-        color: var(--muted);
-        min-height: 1.2em;
-      }
-      .stats {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 12px;
-      }
-      .stat-card {
-        padding: 14px 16px 12px;
-        position: relative;
-        overflow: hidden;
-        min-height: 96px;
-      }
-      .stat-card::before {
-        content: "";
-        position: absolute;
-        inset: 0 auto 0 0;
-        width: 3px;
-      }
-      .stat-card.subs::before {
-        background: var(--subs);
-      }
-      .stat-card.favs::before {
-        background: var(--favs);
-      }
-      .stat-card.views::before {
-        background: var(--views);
-      }
-      .stat-label {
-        color: var(--muted);
-        font-size: 0.78rem;
-        margin-bottom: 6px;
-      }
-      .stat-val {
-        font-size: 1.7rem;
-        font-weight: 700;
-        color: #fff;
-        letter-spacing: -0.03em;
-        line-height: 1.1;
-      }
-      .stat-diff {
-        display: flex;
         flex-wrap: wrap;
-        gap: 4px 12px;
-        font-size: 0.78rem;
-        color: var(--muted);
-        margin-top: 6px;
-        min-height: 1.1em;
       }
-      .stat-diff .up {
-        color: #4ade80;
-      }
-      .charts {
-        flex: none;
-        min-width: 0;
+
+      .insights-grid {
         display: grid;
-        gap: 12px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 14px;
       }
-      .card {
-        padding: 12px 14px 10px;
-      }
-      .chart-card {
-        min-height: 220px;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-      }
-      h2 {
-        font-size: 0.9rem;
-        margin-bottom: 8px;
-        color: #fff;
-        font-weight: 650;
-      }
-      .chart-wrap {
-        position: relative;
-        height: 180px;
-        min-height: 180px;
-        min-width: 0;
-      }
-      .chart-wrap canvas {
-        display: block;
-        max-width: 100%;
-      }
-      .comments-panel {
-        min-height: 0;
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-      }
-      .comments-head {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 12px;
-        padding: 14px 16px 10px;
-        flex-shrink: 0;
-      }
-      .comments-head h2 {
-        margin: 0;
-      }
-      .comment-filters {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        padding: 0 16px 12px;
-        border-bottom: 1px solid var(--border);
-        flex-shrink: 0;
-      }
-      .comment-filter {
+
+      .insight-item {
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: rgba(11, 15, 23, 0.64);
         border: 1px solid var(--border);
-        background: rgba(255, 255, 255, 0.03);
+        min-width: 0;
+        transition: border-color 0.18s ease, background 0.18s ease;
+      }
+
+      .insight-label {
+        font-size: 0.7rem;
         color: var(--muted);
-        border-radius: 999px;
-        padding: 5px 10px;
-        cursor: pointer;
-        font-size: 0.76rem;
-        max-width: 100%;
+        margin-bottom: 4px;
+      }
+
+      .insight-val {
+        font-size: 1.02rem;
+        font-weight: 760;
+        color: #fff;
+        letter-spacing: -0.02em;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .comment-filter.active {
-        background: var(--accent-soft);
-        color: #dbe7ff;
-        border-color: rgba(110, 160, 255, 0.35);
+
+      .insight-sub {
+        margin-top: 4px;
+        font-size: 0.69rem;
+        color: var(--muted);
+        line-height: 1.4;
       }
+      .insight-sub .up {
+        color: var(--up);
+        font-weight: 650;
+      }
+      .insight-sub .warn {
+        color: var(--warn);
+        font-weight: 650;
+      }
+      .insight-sub .down {
+        color: var(--down);
+        font-weight: 650;
+      }
+
+      .charts-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .chart-card {
+        background: rgba(11, 15, 23, 0.62);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 12px 15px 11px;
+        position: relative;
+        transition: border-color 0.2s ease;
+      }
+      .chart-card:hover {
+        border-color: var(--border-strong);
+      }
+
+      .chart-card-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 6px;
+        flex-wrap: wrap;
+      }
+
+      .chart-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.85rem;
+        font-weight: 650;
+        color: var(--text);
+      }
+      .chart-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+      }
+
+      .chart-stats {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 0.74rem;
+        color: var(--muted);
+      }
+      .chart-stats strong {
+        color: var(--text-soft);
+        font-weight: 650;
+      }
+      .chart-delta-up {
+        color: var(--up) !important;
+      }
+      .chart-delta-down {
+        color: var(--down) !important;
+      }
+
+      .chart-stage {
+        position: relative;
+        width: 100%;
+        height: 146px;
+        user-select: none;
+        touch-action: pan-y;
+      }
+      .chart-stage svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+
+      .chart-empty {
+        height: 100%;
+        display: grid;
+        place-items: center;
+        color: var(--muted-dim);
+        font-size: 0.8rem;
+      }
+
+      .chart-tooltip {
+        position: absolute;
+        top: 6px;
+        left: 0;
+        pointer-events: none;
+        opacity: 0;
+        transform: translateY(3px);
+        transition: opacity 0.12s ease, transform 0.12s ease;
+        background: rgba(11, 15, 24, 0.95);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 10px;
+        padding: 7px 10px;
+        box-shadow: 0 12px 26px rgba(0, 0, 0, 0.45);
+        z-index: 6;
+        min-width: 130px;
+        backdrop-filter: blur(8px);
+      }
+      .chart-tooltip.visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+      .tt-time {
+        font-size: 0.7rem;
+        color: var(--muted);
+        margin-bottom: 3px;
+      }
+      .tt-val-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .tt-val {
+        font-size: 0.96rem;
+        font-weight: 750;
+        color: #fff;
+      }
+      .tt-delta {
+        font-size: 0.72rem;
+        font-weight: 650;
+      }
+
+      /* Sticky Comments Panel */
+      .comments-panel {
+        position: sticky;
+        top: 18px;
+        height: calc(100vh - 36px);
+        max-height: 1040px;
+        min-height: 560px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .comments-head {
+        padding: 15px 16px 12px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        flex-shrink: 0;
+      }
+
+      .comments-head-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .comments-head-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
       .comment-count {
-        font-size: 0.78rem;
-        background: var(--accent-soft);
-        color: #c9dbff;
+        font-size: 0.73rem;
+        font-weight: 700;
+        background: var(--subs-soft);
+        color: #cfe2ff;
+        border: 1px solid rgba(96, 165, 250, 0.24);
+        border-radius: 999px;
+        padding: 3px 10px;
+      }
+
+      .toggle-author-btn {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--muted);
+        border-radius: 999px;
+        padding: 3px 9px;
+        font-size: 0.7rem;
+        font-weight: 600;
+        font-family: inherit;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      .toggle-author-btn:hover {
+        color: var(--text);
+        border-color: var(--border-strong);
+      }
+      .toggle-author-btn.active {
+        background: var(--favs-soft);
+        border-color: rgba(245, 185, 66, 0.36);
+        color: #fcd378;
+      }
+
+      .comment-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .comment-filter {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--muted);
         border-radius: 999px;
         padding: 4px 10px;
+        cursor: pointer;
+        font-size: 0.73rem;
+        font-weight: 600;
+        font-family: inherit;
+        max-width: 100%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        transition: all 0.15s ease;
       }
+      .comment-filter:hover {
+        color: var(--text);
+        border-color: var(--border-strong);
+      }
+      .comment-filter.active {
+        background: rgba(96, 165, 250, 0.17);
+        color: #dbeafe;
+        border-color: rgba(96, 165, 250, 0.4);
+      }
+      .comment-filter.xhh-pill.active {
+        background: var(--xhh-soft);
+        color: #ffd4ae;
+        border-color: rgba(251, 146, 60, 0.45);
+      }
+      .filter-num {
+        font-size: 0.67rem;
+        opacity: 0.78;
+      }
+
+      .search-box {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+      .search-icon {
+        position: absolute;
+        left: 10px;
+        color: var(--muted-dim);
+        pointer-events: none;
+      }
+      .search-input {
+        width: 100%;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: rgba(9, 12, 18, 0.72);
+        color: var(--text);
+        padding: 7px 30px 7px 31px;
+        font-size: 0.79rem;
+        font-family: inherit;
+        transition: border-color 0.16s ease, background 0.16s ease;
+      }
+      .search-input::placeholder {
+        color: var(--muted-dim);
+      }
+      .search-input:focus {
+        border-color: rgba(96, 165, 250, 0.48);
+        background: rgba(9, 12, 18, 0.92);
+      }
+      .search-clear {
+        position: absolute;
+        right: 7px;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        border: none;
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--muted);
+        cursor: pointer;
+        display: none;
+        place-items: center;
+        font-size: 0.75rem;
+      }
+      .search-clear.show {
+        display: grid;
+      }
+      .search-clear:hover {
+        color: #fff;
+        background: rgba(255, 255, 255, 0.16);
+      }
+
       .comment-list {
         list-style: none;
         display: flex;
         flex-direction: column;
         gap: 10px;
-        padding: 12px;
-        overflow: auto;
+        padding: 12px 14px 16px;
+        overflow-y: auto;
+        flex: 1;
         min-height: 0;
       }
+
       .comment-item {
         display: grid;
-        grid-template-columns: 40px minmax(0, 1fr);
-        gap: 12px;
-        padding: 12px;
-        border-radius: 12px;
-        background: rgba(255, 255, 255, 0.03);
+        grid-template-columns: 38px minmax(0, 1fr);
+        gap: 11px;
+        padding: 13px;
+        border-radius: 13px;
+        background: rgba(11, 15, 23, 0.58);
         border: 1px solid var(--border);
-      }
-      .comment-block {
-        display: contents;
+        transition: background 0.18s ease, border-color 0.18s ease;
       }
       .comment-item:hover {
         background: var(--card-hover);
+        border-color: var(--border-strong);
       }
-      .comment-replies {
-        margin-top: 10px;
-        padding: 8px 10px 8px 12px;
-        border-radius: 10px;
-        background: rgba(255, 255, 255, 0.035);
-        border-left: 3px solid rgba(110, 160, 255, 0.35);
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
+      .comment-item.is-author-root {
+        border-left: 2.5px solid rgba(245, 185, 66, 0.72);
       }
-      .comment-reply-item {
-        display: grid;
-        grid-template-columns: 28px minmax(0, 1fr);
-        gap: 8px;
+
+      .comment-block {
+        display: contents;
       }
-      .comment-reply-item + .comment-reply-item {
-        padding-top: 10px;
-        border-top: 1px solid var(--border);
-      }
-      .comment-reply-item .avatar {
-        width: 28px;
-        height: 28px;
-        border-radius: 8px;
-        font-size: 0.75rem;
-      }
-      .comment-reply-item .comment-text {
-        margin-top: 4px;
-        font-size: 0.84rem;
-      }
+
       .avatar {
-        width: 40px;
-        height: 40px;
-        border-radius: 12px;
+        width: 38px;
+        height: 38px;
+        border-radius: 11px;
         display: grid;
         place-items: center;
-        font-weight: 700;
+        font-weight: 750;
+        font-size: 0.9rem;
         color: #fff;
-        background: linear-gradient(135deg, #4f7dff, #6ea0ff);
         overflow: hidden;
+        flex-shrink: 0;
+        border: 1px solid rgba(255, 255, 255, 0.12);
       }
       .avatar img {
         width: 100%;
@@ -479,11 +1235,21 @@
         object-fit: cover;
         display: block;
       }
+
       .comment-main {
         min-width: 0;
       }
+
+      .comment-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+      }
+
       .comment-author {
         font-weight: 650;
+        font-size: 0.87rem;
         color: #fff;
         display: flex;
         align-items: center;
@@ -498,83 +1264,112 @@
         white-space: nowrap;
       }
       .comment-author a:hover {
-        text-decoration: underline;
+        color: var(--subs);
       }
+
       .author-badge {
         flex-shrink: 0;
-        padding: 1px 6px;
+        padding: 1px 7px;
         border-radius: 999px;
-        font-size: 0.7rem;
-        color: #f0b429;
-        background: rgba(240, 180, 41, 0.14);
+        font-size: 0.67rem;
+        font-weight: 700;
+        color: #fcd378;
+        background: rgba(245, 185, 66, 0.16);
+        border: 1px solid rgba(245, 185, 66, 0.3);
       }
-      .comment-top {
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
-        gap: 10px;
-      }
-      .comment-source,
-      .comment-link {
-        color: var(--muted);
-        font-size: 0.76rem;
-      }
+
       .comment-source {
         display: flex;
         align-items: center;
         flex-wrap: wrap;
         gap: 6px;
-        margin-top: 6px;
+        margin-top: 4px;
+        font-size: 0.72rem;
       }
+
       .source-tag {
         display: inline-block;
         padding: 1px 7px;
-        border-radius: 999px;
-        font-size: 0.7rem;
+        border-radius: 6px;
+        font-size: 0.68rem;
         font-weight: 650;
         line-height: 1.5;
       }
       .source-tag.steam {
-        color: #9ec0ff;
-        background: rgba(110, 160, 255, 0.16);
+        color: #9ec4ff;
+        background: rgba(96, 165, 250, 0.14);
       }
       .source-tag.xhh {
-        color: #ffb086;
-        background: rgba(255, 138, 76, 0.16);
+        color: #ffb884;
+        background: rgba(251, 146, 60, 0.16);
       }
+
       .source-title {
         color: var(--muted);
+        max-width: 195px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
-      .comment-time {
-        display: block;
-        margin-top: 6px;
-        line-height: 1.4;
-        color: #f0b429;
-        font-size: 0.76rem;
-        font-weight: 600;
-        letter-spacing: 0.01em;
-      }
+
       .comment-link {
-        color: var(--accent);
+        color: var(--muted);
         text-decoration: none;
         white-space: nowrap;
+        transition: color 0.15s ease;
       }
       .comment-link:hover {
-        text-decoration: underline;
+        color: var(--subs);
       }
-      .comment-reply {
-        margin-top: 6px;
+
+      .comment-reply-target {
+        margin-top: 4px;
         color: var(--muted);
-        font-size: 0.76rem;
+        font-size: 0.74rem;
       }
+      .comment-reply-target strong {
+        color: #b7c6e4;
+        font-weight: 600;
+      }
+
       .comment-text {
-        margin-top: 8px;
-        font-size: 0.9rem;
-        line-height: 1.6;
+        margin-top: 7px;
+        font-size: 0.855rem;
+        line-height: 1.64;
         white-space: pre-wrap;
         overflow-wrap: anywhere;
-        color: #d5dbe8;
+        color: var(--text-soft);
       }
+      .comment-text.clamped {
+        display: -webkit-box;
+        -webkit-line-clamp: 5;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .expand-btn {
+        margin-top: 4px;
+        border: none;
+        background: none;
+        color: var(--subs);
+        font-size: 0.74rem;
+        font-weight: 600;
+        font-family: inherit;
+        cursor: pointer;
+        padding: 0;
+      }
+      .expand-btn:hover {
+        text-decoration: underline;
+      }
+
+      .comment-time {
+        display: inline-block;
+        margin-top: 6px;
+        color: #e9b956;
+        font-size: 0.72rem;
+        font-weight: 600;
+      }
+
       .comment-emoji {
         width: 22px;
         height: 22px;
@@ -582,155 +1377,695 @@
         margin: 0 1px;
         display: inline-block;
       }
+
+      /* Nested Xiaoheihe Replies */
+      .comment-replies {
+        margin-top: 10px;
+        padding: 9px 11px;
+        border-radius: 11px;
+        background: rgba(255, 255, 255, 0.028);
+        border: 1px solid rgba(255, 255, 255, 0.055);
+        border-left: 2.5px solid rgba(96, 165, 250, 0.45);
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+      }
+
+      .comment-reply-item {
+        display: grid;
+        grid-template-columns: 28px minmax(0, 1fr);
+        gap: 9px;
+      }
+      .comment-reply-item + .comment-reply-item {
+        padding-top: 9px;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+      }
+      .comment-reply-item .avatar {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        font-size: 0.74rem;
+      }
+      .comment-reply-item .comment-author {
+        font-size: 0.81rem;
+      }
+      .comment-reply-item .comment-text {
+        margin-top: 4px;
+        font-size: 0.82rem;
+        line-height: 1.56;
+      }
+      .comment-reply-item .comment-time {
+        margin-top: 4px;
+        font-size: 0.7rem;
+      }
+
       .empty-comments {
         color: var(--muted);
         text-align: center;
-        padding: 36px 12px;
+        padding: 46px 16px;
+        font-size: 0.84rem;
       }
 
-      @media (max-width: 1080px) {
-        html,
-        body {
-          overflow: auto;
-          height: auto;
-        }
-        .page {
-          height: auto;
-          overflow: visible;
-        }
+      /* Modal */
+      .modal-mask {
+        position: fixed;
+        inset: 0;
+        background: rgba(4, 6, 10, 0.72);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 40;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.2s ease, visibility 0.2s ease;
+        padding: 16px;
+      }
+      .modal-mask.show {
+        opacity: 1;
+        visibility: visible;
+      }
+
+      .modal {
+        width: min(490px, 100%);
+        background: #141a26;
+        border: 1px solid var(--border-strong);
+        border-top-color: rgba(255, 255, 255, 0.2);
+        border-radius: 18px;
+        padding: 20px 22px;
+        box-shadow: 0 28px 64px rgba(0, 0, 0, 0.56);
+        transform: translateY(10px) scale(0.98);
+        transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .modal-mask.show .modal {
+        transform: translateY(0) scale(1);
+      }
+
+      .modal-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 6px;
+      }
+      .modal h3 {
+        font-size: 1.04rem;
+        font-weight: 700;
+        color: #fff;
+      }
+      .modal-close {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--muted);
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+        font-size: 1rem;
+      }
+      .modal-close:hover {
+        color: #fff;
+        background: var(--surface-strong);
+      }
+      .modal-desc {
+        color: var(--muted);
+        font-size: 0.78rem;
+        margin-bottom: 14px;
+      }
+
+      .field {
+        margin-bottom: 12px;
+      }
+      .modal label {
+        display: block;
+        color: var(--text-soft);
+        font-size: 0.78rem;
+        font-weight: 600;
+        margin-bottom: 6px;
+      }
+
+      .input-wrap {
+        position: relative;
+      }
+
+      .modal input,
+      .modal textarea {
+        width: 100%;
+        border-radius: 11px;
+        border: 1px solid var(--border-strong);
+        background: #0b0f18;
+        color: #fff;
+        padding: 10px 12px;
+        font-size: 0.84rem;
+        font-family: inherit;
+      }
+      .modal input {
+        padding-right: 42px;
+      }
+      .modal textarea {
+        min-height: 116px;
+        resize: vertical;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.78rem;
+        line-height: 1.5;
+      }
+
+      .toggle-eye {
+        position: absolute;
+        right: 8px;
+        top: 50%;
+        transform: translateY(-50%);
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        cursor: pointer;
+        padding: 4px;
+        border-radius: 6px;
+      }
+      .toggle-eye:hover {
+        color: #fff;
+      }
+
+      .modal-msg {
+        margin-top: 8px;
+        font-size: 0.79rem;
+        min-height: 1.3em;
+        color: var(--muted);
+        border-radius: 9px;
+      }
+      .modal-msg.ok {
+        color: var(--up);
+        background: var(--up-bg);
+        border: 1px solid rgba(74, 222, 128, 0.24);
+        padding: 8px 11px;
+      }
+      .modal-msg.err {
+        color: var(--down);
+        background: var(--down-bg);
+        border: 1px solid rgba(251, 113, 133, 0.24);
+        padding: 8px 11px;
+      }
+      .modal-msg.info {
+        color: #bfdbfe;
+        background: rgba(96, 165, 250, 0.12);
+        border: 1px solid rgba(96, 165, 250, 0.22);
+        padding: 8px 11px;
+      }
+
+      .modal-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 16px;
+      }
+
+      /* Toast */
+      .toast {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        z-index: 50;
+        padding: 10px 14px;
+        border-radius: 12px;
+        background: rgba(16, 22, 34, 0.94);
+        border: 1px solid var(--border-strong);
+        color: var(--text);
+        font-size: 0.8rem;
+        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+        opacity: 0;
+        transform: translateY(10px);
+        pointer-events: none;
+        transition: opacity 0.2s ease, transform 0.2s ease;
+      }
+      .toast.show {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      /* Responsive */
+      @media (max-width: 1160px) {
         .layout {
           grid-template-columns: 1fr;
         }
-        .left-col {
-          overflow: visible;
-        }
-        .charts {
-          grid-template-rows: none;
-        }
-        .chart-card {
-          min-height: 220px;
-        }
-        .chart-wrap {
-          height: 200px;
-          min-height: 200px;
-        }
         .comments-panel {
+          position: static;
           height: auto;
           max-height: none;
+          min-height: 0;
         }
         .comment-list {
-          overflow: visible;
+          max-height: 680px;
         }
       }
-      @media (max-width: 720px) {
-        body {
-          padding: 12px;
-        }
-        header {
-          align-items: flex-start;
-          flex-direction: column;
-        }
-        h1 {
-          font-size: 1.2rem;
-          white-space: normal;
-        }
-        .stats,
-        .xhh-stats {
+
+      @media (max-width: 820px) {
+        .xhh-list {
           grid-template-columns: 1fr;
         }
-        .comment-time {
-          font-size: 0.76rem;
+        .insights-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 720px) {
+        body {
+          padding: 12px 12px 24px;
+        }
+        .topbar {
+          flex-direction: column;
+          align-items: stretch;
+          padding: 14px;
+        }
+        .topbar-actions {
+          justify-content: space-between;
+          flex-wrap: wrap;
+        }
+        .update-badge {
+          align-items: flex-start;
+        }
+        h1 {
+          font-size: 1.15rem;
+          white-space: normal;
+        }
+        .stats {
+          grid-template-columns: 1fr;
+        }
+        .chart-stage {
+          height: 144px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
         }
       }
     </style>
   </head>
   <body>
     <div class="page">
-      <header>
+      <header class="panel topbar">
         <div class="brand">
-          <div>
-            <div class="brand-kicker">Steam Workshop Monitor</div>
-            <h1 id="mod-title">Mod 订阅与评论监控看板</h1>
-            <div class="brand-sub" id="mod-version">版本信息加载中...</div>
+          <div class="mod-cover" id="mod-cover" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2L2 7l10 5 10-5-10-5z" />
+              <path d="M2 17l10 5 10-5" />
+              <path d="M2 12l10 5 10-5" />
+            </svg>
+          </div>
+          <div class="brand-info">
+            <div class="brand-kicker-row">
+              <span class="brand-kicker">Steam Workshop Monitor</span>
+              <span class="live-pill" id="live-pill">
+                <span class="live-dot"></span>
+                <span id="live-text">加载中</span>
+              </span>
+            </div>
+            <div class="title-row">
+              <h1 id="mod-title">Mod 订阅与评论监控看板</h1>
+              <a
+                class="workshop-link"
+                id="workshop-link"
+                href="#"
+                target="_blank"
+                rel="noopener"
+                style="display: none"
+              >
+                创意工坊
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M7 17L17 7" />
+                  <path d="M7 7h10v10" />
+                </svg>
+              </a>
+            </div>
+            <div class="brand-meta" id="mod-meta">
+              <span class="meta-chip">版本信息加载中...</span>
+            </div>
           </div>
         </div>
-        <div class="meta" id="updated-at">加载中...</div>
+
+        <div class="topbar-actions">
+          <div class="update-badge">
+            <span class="update-badge-main tnum" id="updated-at">同步中...</span>
+            <span class="update-badge-sub" id="updated-rel">等待数据</span>
+          </div>
+          <button
+            class="btn btn-ghost active-toggle"
+            id="auto-refresh-btn"
+            type="button"
+            title="开启或关闭每 60 秒自动拉取最新数据"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9" />
+              <polyline points="12 7 12 12 15 14" />
+            </svg>
+            <span id="auto-refresh-label">自动刷新</span>
+          </button>
+          <button
+            class="btn btn-accent"
+            id="refresh-btn"
+            type="button"
+            title="立即刷新数据"
+          >
+            <svg id="refresh-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <polyline points="21 3 21 9 15 9" />
+            </svg>
+            <span>刷新</span>
+          </button>
+        </div>
       </header>
 
-      <div class="layout">
+      <main class="layout">
         <section class="left-col">
+          <!-- Steam KPI Row -->
           <div class="stats">
             <div class="card stat-card subs">
-              <div class="stat-label">总订阅人数</div>
-              <div class="stat-val" id="subs">-</div>
-              <div class="stat-diff" id="subs-diff"><span>较昨日 -</span><span>较上小时 -</span></div>
+              <div class="stat-head">
+                <div class="stat-label">
+                  <span class="stat-icon">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                      <circle cx="9" cy="7" r="4" />
+                      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                    </svg>
+                  </span>
+                  <span>总订阅人数</span>
+                </div>
+              </div>
+              <div class="stat-val tnum" id="subs">-</div>
+              <div class="diff-row tnum" id="subs-diff">
+                <span class="diff-chip">较昨日 -</span>
+                <span class="diff-chip">较上小时 -</span>
+              </div>
+              <div class="stat-foot tnum" id="subs-foot">
+                <span>累计订阅 -</span>
+                <span>留存率 -</span>
+              </div>
             </div>
+
             <div class="card stat-card favs">
-              <div class="stat-label">收藏数</div>
-              <div class="stat-val" id="favs">-</div>
-              <div class="stat-diff" id="favs-diff"><span>较昨日 -</span><span>较上小时 -</span></div>
+              <div class="stat-head">
+                <div class="stat-label">
+                  <span class="stat-icon">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>
+                  </span>
+                  <span>收藏数</span>
+                </div>
+              </div>
+              <div class="stat-val tnum" id="favs">-</div>
+              <div class="diff-row tnum" id="favs-diff">
+                <span class="diff-chip">较昨日 -</span>
+                <span class="diff-chip">较上小时 -</span>
+              </div>
+              <div class="stat-foot tnum" id="favs-foot">
+                <span>累计收藏 -</span>
+                <span>收藏/订阅 -</span>
+              </div>
             </div>
+
             <div class="card stat-card views">
-              <div class="stat-label">总浏览量</div>
-              <div class="stat-val" id="views">-</div>
-              <div class="stat-diff" id="views-diff"><span>较昨日 -</span><span>较上小时 -</span></div>
+              <div class="stat-head">
+                <div class="stat-label">
+                  <span class="stat-icon">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  </span>
+                  <span>总浏览量</span>
+                </div>
+              </div>
+              <div class="stat-val tnum" id="views">-</div>
+              <div class="diff-row tnum" id="views-diff">
+                <span class="diff-chip">较昨日 -</span>
+                <span class="diff-chip">较上小时 -</span>
+              </div>
+              <div class="stat-foot tnum" id="views-foot">
+                <span>浏览转化率 -</span>
+                <span>历史采样 -</span>
+              </div>
             </div>
           </div>
 
+          <!-- Xiaoheihe Posts Bento Section -->
           <div class="card xhh-panel">
             <div class="xhh-head">
-              <div>
-                <h2>小黑盒监控</h2>
-                <div class="xhh-status" id="xhh-status">Cookie 状态：未配置</div>
+              <div class="section-title-group">
+                <h2>小黑盒帖子监控</h2>
+                <span class="xhh-badge missing" id="xhh-status">
+                  <span class="xhh-badge-dot"></span>
+                  <span id="xhh-status-text">Cookie 未配置</span>
+                </span>
               </div>
-              <button class="xhh-btn" id="xhh-open" type="button">设置 / 更新 Cookie</button>
+              <button class="btn btn-accent btn-sm" id="xhh-open" type="button">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+                <span>设置 / 更新 Cookie</span>
+              </button>
             </div>
+            <div class="xhh-summary tnum" id="xhh-summary" style="display: none"></div>
             <div class="xhh-list" id="xhh-list"></div>
           </div>
 
-          <div class="charts">
-            <div class="card chart-card">
-              <h2>订阅人数变化趋势（近3天）</h2>
-              <div class="chart-wrap"><canvas id="subsChart"></canvas></div>
+          <!-- Trends Section -->
+          <div class="card charts-section">
+            <div class="section-bar">
+              <div class="section-title-group">
+                <h2>数据变化趋势</h2>
+                <span class="pill-tag tnum" id="range-points">0 个采样点</span>
+              </div>
+              <div class="trends-controls">
+                <div class="segmented" id="chart-mode-tabs" role="tablist" aria-label="图表视图模式">
+                  <button class="seg-btn active" type="button" data-mode="total">总量曲线</button>
+                  <button class="seg-btn" type="button" data-mode="hourly">分时新增</button>
+                </div>
+                <div class="segmented" id="range-tabs" role="tablist" aria-label="趋势时间范围">
+                  <button class="seg-btn" type="button" data-range="6h">近 6 小时</button>
+                  <button class="seg-btn" type="button" data-range="24h">近 24 小时</button>
+                  <button class="seg-btn active" type="button" data-range="3d">近 3 天</button>
+                  <button class="seg-btn" type="button" data-range="all">全部</button>
+                </div>
+              </div>
             </div>
-            <div class="card chart-card">
-              <h2>收藏数变化趋势（近3天）</h2>
-              <div class="chart-wrap"><canvas id="favsChart"></canvas></div>
-            </div>
-            <div class="card chart-card">
-              <h2>总浏览量变化趋势（近3天）</h2>
-              <div class="chart-wrap"><canvas id="viewsChart"></canvas></div>
+
+            <div class="insights-grid tnum" id="change-insights"></div>
+
+            <div class="charts-grid">
+              <div class="chart-card">
+                <div class="chart-card-head">
+                  <div class="chart-title">
+                    <span class="chart-dot" style="background: var(--subs)"></span>
+                    <span id="title-chart-subs">订阅人数趋势</span>
+                  </div>
+                  <div class="chart-stats tnum" id="subs-chart-stats"></div>
+                </div>
+                <div class="chart-stage" id="chart-subs"></div>
+              </div>
+
+              <div class="chart-card">
+                <div class="chart-card-head">
+                  <div class="chart-title">
+                    <span class="chart-dot" style="background: var(--favs)"></span>
+                    <span id="title-chart-favs">收藏数趋势</span>
+                  </div>
+                  <div class="chart-stats tnum" id="favs-chart-stats"></div>
+                </div>
+                <div class="chart-stage" id="chart-favs"></div>
+              </div>
+
+              <div class="chart-card">
+                <div class="chart-card-head">
+                  <div class="chart-title">
+                    <span class="chart-dot" style="background: var(--views)"></span>
+                    <span id="title-chart-views">总浏览量趋势</span>
+                  </div>
+                  <div class="chart-stats tnum" id="views-chart-stats"></div>
+                </div>
+                <div class="chart-stage" id="chart-views"></div>
+              </div>
+
+              <div class="chart-card">
+                <div class="chart-card-head">
+                  <div class="chart-title">
+                    <span class="chart-dot" style="background: var(--xhh)"></span>
+                    <span id="title-chart-xhh">小黑盒总浏览趋势</span>
+                  </div>
+                  <div class="chart-stats tnum" id="xhh-views-chart-stats"></div>
+                </div>
+                <div class="chart-stage" id="chart-xhh-views"></div>
+              </div>
             </div>
           </div>
         </section>
 
+        <!-- Comments Sidebar -->
         <aside class="panel comments-panel">
           <div class="comments-head">
-            <h2>最新评论</h2>
-            <div class="comment-count" id="comment-count">0 条</div>
+            <div class="comments-head-top">
+              <h2>最新评论动态</h2>
+              <div class="comments-head-right">
+                <button
+                  class="toggle-author-btn"
+                  id="toggle-steam-author"
+                  type="button"
+                  title="默认隐藏 Steam 作者自己的回复，点击可切换显示"
+                >
+                  含工坊作者
+                </button>
+                <span class="comment-count tnum" id="comment-count">0 条</span>
+              </div>
+            </div>
+            <div class="comment-filters" id="comment-filters" role="tablist" aria-label="评论来源筛选"></div>
+            <div class="search-box">
+              <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                id="comment-search"
+                class="search-input"
+                type="search"
+                placeholder="搜索玩家名称或评论内容..."
+                autocomplete="off"
+              />
+              <button class="search-clear" id="search-clear" type="button" aria-label="清除搜索">×</button>
+            </div>
           </div>
-          <div class="comment-filters" id="comment-filters"></div>
           <ul class="comment-list" id="comment-list"></ul>
         </aside>
-      </div>
+      </main>
     </div>
 
-    <div class="modal-mask" id="xhh-modal">
+    <!-- Cookie Modal -->
+    <div
+      class="modal-mask"
+      id="xhh-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="xhh-modal-title"
+    >
       <div class="modal">
-        <h3>设置 / 更新小黑盒 Cookie</h3>
-        <label for="xhh-token">管理密码</label>
-        <input id="xhh-token" type="password" autocomplete="off" />
-        <label for="xhh-cookie">小黑盒 Cookie</label>
-        <textarea id="xhh-cookie" placeholder="粘贴浏览器里的 Cookie"></textarea>
+        <div class="modal-head">
+          <h3 id="xhh-modal-title">设置 / 更新小黑盒 Cookie</h3>
+          <button class="modal-close" id="xhh-close" type="button" aria-label="关闭弹窗">×</button>
+        </div>
+        <p class="modal-desc">
+          Cookie 仅保存在服务端本地文件，不会写入公开的 data.json。提交后会立即测试可用性。
+        </p>
+
+        <div class="field">
+          <label for="xhh-token">管理密码（ADMIN_TOKEN）</label>
+          <div class="input-wrap">
+            <input id="xhh-token" type="password" autocomplete="off" placeholder="输入服务端配置的管理密码" />
+            <button class="toggle-eye" id="toggle-token-vis" type="button" aria-label="显示或隐藏密码">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="xhh-cookie">小黑盒 Cookie</label>
+          <textarea
+            id="xhh-cookie"
+            placeholder="从浏览器开发者工具复制完整 Cookie 并粘贴到此处"
+          ></textarea>
+        </div>
+
         <div class="modal-msg" id="xhh-msg"></div>
+
         <div class="modal-actions">
-          <button class="xhh-btn" id="xhh-cancel" type="button">取消</button>
-          <button class="xhh-btn" id="xhh-save" type="button">保存并测试</button>
+          <button class="btn btn-ghost" id="xhh-cancel" type="button">取消</button>
+          <button class="btn btn-primary" id="xhh-save" type="button">保存并测试</button>
         </div>
       </div>
     </div>
 
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
     <script>
+      const state = {
+        data: null,
+        range: "3d",
+        chartMode: "total",
+        commentFilter: "all",
+        commentQuery: "",
+        showSteamAuthor: false,
+        autoRefresh: true,
+        autoRefreshTimer: null,
+        relTimeTimer: null,
+        isLoading: false,
+        rawComments: [],
+        dashboardPosts: [],
+        dashboardEmojiMap: {},
+      };
+
+      const CHART_CONFIGS = [
+        {
+          containerId: "chart-subs",
+          statsId: "subs-chart-stats",
+          titleId: "title-chart-subs",
+          key: "subscriptions",
+          label: "订阅人数",
+          totalTitle: "订阅人数趋势",
+          hourlyTitle: "每小时新增订阅",
+          color: "#60a5fa",
+          gradId: "grad-subs",
+          isXhh: false,
+        },
+        {
+          containerId: "chart-favs",
+          statsId: "favs-chart-stats",
+          titleId: "title-chart-favs",
+          key: "favorited",
+          label: "收藏数",
+          totalTitle: "收藏数趋势",
+          hourlyTitle: "每小时新增收藏",
+          color: "#f5b942",
+          gradId: "grad-favs",
+          isXhh: false,
+        },
+        {
+          containerId: "chart-views",
+          statsId: "views-chart-stats",
+          titleId: "title-chart-views",
+          key: "views",
+          label: "浏览量",
+          totalTitle: "总浏览量趋势",
+          hourlyTitle: "每小时新增浏览",
+          color: "#34d399",
+          gradId: "grad-views",
+          isXhh: false,
+        },
+        {
+          containerId: "chart-xhh-views",
+          statsId: "xhh-views-chart-stats",
+          titleId: "title-chart-xhh",
+          key: "xhh_views",
+          label: "小黑盒浏览",
+          totalTitle: "小黑盒总浏览趋势",
+          hourlyTitle: "每小时小黑盒新增浏览（同帖口径）",
+          color: "#fb923c",
+          gradId: "grad-xhh-views",
+          isXhh: true,
+        },
+      ];
+
       function escapeHtml(value) {
         return String(value ?? "")
           .replace(/&/g, "&amp;")
@@ -776,29 +2111,20 @@
       }
 
       function formatNumber(value) {
-        return typeof value === "number"
-          ? value.toLocaleString()
+        return typeof value === "number" && Number.isFinite(value)
+          ? value.toLocaleString("zh-CN")
           : (value ?? "-");
       }
 
-      function metricDiffInfo(label, current, previous) {
-        if (typeof current !== "number" || typeof previous !== "number") {
-          return { text: `${label} -`, up: false };
+      function formatPercent(numerator, denominator) {
+        if (
+          typeof numerator !== "number" ||
+          typeof denominator !== "number" ||
+          denominator <= 0
+        ) {
+          return "-";
         }
-        const diff = current - previous;
-        return {
-          text: diff >= 0 ? `${label} +${diff}` : `${label} ${diff}`,
-          up: diff >= 0,
-        };
-      }
-
-      function renderMetricDiffs(elementId, current, dayPrevious, hourPrevious) {
-        const el = document.getElementById(elementId);
-        const day = metricDiffInfo("较昨日", current, dayPrevious);
-        const hour = metricDiffInfo("较上小时", current, hourPrevious);
-        el.innerHTML =
-          `<span class="${day.up ? "up" : ""}">${day.text}</span>` +
-          `<span class="${hour.up ? "up" : ""}">${hour.text}</span>`;
+        return ((numerator / denominator) * 100).toFixed(1) + "%";
       }
 
       function parseHistoryTime(timeText) {
@@ -831,15 +2157,6 @@
         return yesterdayPoint;
       }
 
-      function historyWithinDays(history, days, nowText) {
-        const now = parseHistoryTime(nowText) || new Date();
-        const cutoff = now.getTime() - days * 24 * 60 * 60 * 1000;
-        return (history || []).filter((item) => {
-          const pointTime = parseHistoryTime(item.time);
-          return pointTime && pointTime.getTime() >= cutoff;
-        });
-      }
-
       function findHourAgoPoint(history, nowText, requireXhh) {
         const now = parseHistoryTime(nowText);
         if (!now) return null;
@@ -848,7 +2165,6 @@
         (history || []).forEach((item) => {
           const pointTime = parseHistoryTime(item.time);
           if (pointTime && pointTime.getTime() <= target) {
-            // 小黑盒对比要跳过没有帖子快照的历史点，否则会一直显示 -
             if (requireXhh && !historyHasXhh(item)) return;
             hourAgoPoint = item;
           }
@@ -856,11 +2172,1007 @@
         return hourAgoPoint;
       }
 
-      function avatarText(name) {
-        const text = String(name || "评").trim();
-        return text ? text.slice(0, 1) : "评";
+      function metricDiffInfo(label, current, previous) {
+        if (typeof current !== "number" || typeof previous !== "number") {
+          return { text: `${label} -`, cls: "" };
+        }
+        const diff = current - previous;
+        if (diff > 0) {
+          return { text: `${label} +${formatNumber(diff)}`, cls: "up" };
+        }
+        if (diff < 0) {
+          return { text: `${label} ${formatNumber(diff)}`, cls: "down" };
+        }
+        return { text: `${label} 0`, cls: "" };
       }
 
+      function renderMetricDiffs(elementId, current, dayPrevious, hourPrevious) {
+        const el = document.getElementById(elementId);
+        const day = metricDiffInfo("较昨日", current, dayPrevious);
+        const hour = metricDiffInfo("较上小时", current, hourPrevious);
+        el.innerHTML =
+          `<span class="diff-chip ${day.cls}">${escapeHtml(day.text)}</span>` +
+          `<span class="diff-chip ${hour.cls}">${escapeHtml(hour.text)}</span>`;
+      }
+
+      function formatRelativeUpdate(date) {
+        if (!date) return { text: "未知更新时间", stale: false };
+        const diffMin = Math.floor((Date.now() - date.getTime()) / 60000);
+        if (diffMin < 1) return { text: "刚刚更新", stale: false };
+        if (diffMin < 60) return { text: `${diffMin} 分钟前`, stale: diffMin > 20 };
+        const diffHr = Math.floor(diffMin / 60);
+        if (diffHr < 24) return { text: `${diffHr} 小时前`, stale: true };
+        const diffDay = Math.floor(diffHr / 24);
+        return { text: `${diffDay} 天前`, stale: true };
+      }
+
+      function updateLiveStatus() {
+        const pill = document.getElementById("live-pill");
+        const liveText = document.getElementById("live-text");
+        const relEl = document.getElementById("updated-rel");
+        if (!state.data || !state.data.updated_at) return;
+
+        const dt = parseHistoryTime(state.data.updated_at);
+        const rel = formatRelativeUpdate(dt);
+        relEl.textContent = rel.text;
+        pill.classList.remove("stale", "error");
+        if (rel.stale) {
+          pill.classList.add("stale");
+          liveText.textContent = "数据延迟";
+        } else {
+          liveText.textContent = "实时监控中";
+        }
+      }
+
+      let toastTimer = null;
+      function showToast(message) {
+        const el = document.getElementById("toast");
+        el.textContent = message;
+        el.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+      }
+
+      function avatarText(name) {
+        const text = String(name || "评").trim();
+        return text ? text.slice(0, 1).toUpperCase() : "评";
+      }
+
+      function avatarGradient(name) {
+        const palettes = [
+          "linear-gradient(135deg, #3b82f6, #6366f1)",
+          "linear-gradient(135deg, #10b981, #06b6d4)",
+          "linear-gradient(135deg, #f59e0b, #ef4444)",
+          "linear-gradient(135deg, #8b5cf6, #ec4899)",
+          "linear-gradient(135deg, #0ea5e9, #3b82f6)",
+        ];
+        let hash = 0;
+        const s = String(name || "");
+        for (let i = 0; i < s.length; i++) {
+          hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
+        }
+        return palettes[hash % palettes.length];
+      }
+
+      /* ====== Bespoke Zero-CDN Interactive SVG Charts ====== */
+      function filterHistoryByRange(history, range, nowText) {
+        if (!history.length || range === "all") return history;
+        const now =
+          parseHistoryTime(nowText) ||
+          parseHistoryTime(history[history.length - 1].time) ||
+          new Date();
+        const hours = range === "6h" ? 6 : range === "24h" ? 24 : 72;
+        const cutoff = now.getTime() - hours * 3600 * 1000;
+        const filtered = history.filter((item) => {
+          const dt = parseHistoryTime(item.time);
+          return dt && dt.getTime() >= cutoff;
+        });
+        return filtered.length ? filtered : history;
+      }
+
+      function downsamplePoints(points, maxCount = 120) {
+        if (points.length <= maxCount) return points;
+        const result = [points[0]];
+        const step = (points.length - 2) / (maxCount - 2);
+        for (let i = 1; i < maxCount - 1; i++) {
+          const start = Math.floor((i - 1) * step) + 1;
+          const end = Math.min(points.length - 1, Math.floor(i * step) + 1);
+          let best = points[start];
+          const prevVal = result[result.length - 1].v;
+          let maxDelta = -1;
+          for (let j = start; j < end; j++) {
+            const d = Math.abs(points[j].v - prevVal);
+            if (d > maxDelta) {
+              maxDelta = d;
+              best = points[j];
+            }
+          }
+          result.push(best);
+        }
+        result.push(points[points.length - 1]);
+        return result;
+      }
+
+      function buildMonotonePath(coords) {
+        if (!coords.length) return "";
+        if (coords.length === 1) return `M ${coords[0].x} ${coords[0].y}`;
+        if (coords.length === 2) {
+          return `M ${coords[0].x} ${coords[0].y} L ${coords[1].x} ${coords[1].y}`;
+        }
+        const n = coords.length;
+        const dx = new Array(n - 1);
+        const slopes = new Array(n - 1);
+        for (let i = 0; i < n - 1; i++) {
+          dx[i] = coords[i + 1].x - coords[i].x || 1;
+          slopes[i] = (coords[i + 1].y - coords[i].y) / dx[i];
+        }
+        const tangents = new Array(n);
+        tangents[0] = slopes[0];
+        tangents[n - 1] = slopes[n - 2];
+        for (let i = 1; i < n - 1; i++) {
+          if (slopes[i - 1] * slopes[i] <= 0) {
+            tangents[i] = 0;
+          } else {
+            const w1 = 2 * dx[i] + dx[i - 1];
+            const w2 = dx[i] + 2 * dx[i - 1];
+            tangents[i] = (w1 + w2) / (w1 / slopes[i - 1] + w2 / slopes[i]);
+          }
+        }
+        let d = `M ${coords[0].x.toFixed(2)} ${coords[0].y.toFixed(2)}`;
+        for (let i = 0; i < n - 1; i++) {
+          const p0 = coords[i];
+          const p1 = coords[i + 1];
+          const h = dx[i] / 3;
+          d += ` C ${(p0.x + h).toFixed(2)} ${(p0.y + tangents[i] * h).toFixed(2)}, ${(p1.x - h).toFixed(2)} ${(p1.y - tangents[i + 1] * h).toFixed(2)}, ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`;
+        }
+        return d;
+      }
+
+      function computeYScale(values) {
+        let minVal = Math.min(...values);
+        let maxVal = Math.max(...values);
+        if (minVal === maxVal) {
+          const pad = Math.max(2, Math.ceil(Math.abs(minVal) * 0.04));
+          minVal = Math.max(0, minVal - pad);
+          maxVal = maxVal + pad;
+        } else {
+          const span = maxVal - minVal;
+          const pad = Math.max(1, Math.ceil(span * 0.14));
+          minVal = Math.max(0, Math.floor(minVal - pad));
+          maxVal = Math.ceil(maxVal + pad);
+        }
+        const rawStep = (maxVal - minVal) / 2;
+        const mag = Math.pow(10, Math.floor(Math.log10(Math.max(1, rawStep))));
+        const norm = rawStep / mag;
+        const niceNorm = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10;
+        const step = Math.max(1, Math.ceil(niceNorm * mag));
+
+        const niceMin = Math.max(0, Math.floor(minVal / step) * step);
+        let niceMax = Math.ceil(maxVal / step) * step;
+        if (niceMax <= niceMin) niceMax = niceMin + step * 2;
+
+        const ticks = [];
+        for (let v = niceMin; v <= niceMax + 0.001; v += step) {
+          ticks.push(Math.round(v));
+        }
+        while (ticks.length > 5) {
+          const reduced = [];
+          for (let i = 0; i < ticks.length; i += 2) reduced.push(ticks[i]);
+          if (reduced[reduced.length - 1] !== ticks[ticks.length - 1]) {
+            reduced.push(ticks[ticks.length - 1]);
+          }
+          ticks.splice(0, ticks.length, ...reduced);
+        }
+        return { min: ticks[0], max: ticks[ticks.length - 1], ticks };
+      }
+
+      function formatAxisTime(timeStr, sameDay) {
+        const text = String(timeStr || "");
+        if (sameDay && text.length >= 16) return text.slice(11, 16);
+        if (text.length >= 16) return text.slice(5, 16);
+        return text;
+      }
+
+      function extractSeriesPoints(cfg, history) {
+        if (cfg.isXhh) {
+          const pts = [];
+          (history || []).forEach((item) => {
+            if (!historyHasXhh(item)) return;
+            const total = Object.values(item.xhh || {}).reduce(
+              (sum, p) => sum + (Number(p && p.views) || 0),
+              0,
+            );
+            pts.push({ t: item.time || "", v: total });
+          });
+          return pts;
+        }
+        return (history || [])
+          .map((item) => ({ t: item.time || "", v: Number(item[cfg.key]) }))
+          .filter((p) => Number.isFinite(p.v));
+      }
+
+      function computeXhhCommonDelta(prevXhh, curXhh) {
+        if (!prevXhh || !curXhh) return null;
+        const commonKeys = Object.keys(curXhh).filter(
+          (id) =>
+            prevXhh[id] &&
+            typeof prevXhh[id].views === "number" &&
+            typeof curXhh[id].views === "number",
+        );
+        if (!commonKeys.length) return null;
+        return commonKeys.reduce(
+          (sum, id) => sum + (curXhh[id].views - prevXhh[id].views),
+          0,
+        );
+      }
+
+      function buildHourlyBuckets(history) {
+        const byHour = [];
+        const map = new Map();
+        (history || []).forEach((item) => {
+          const hr = String(item.time || "").slice(0, 13);
+          if (!hr || hr.length < 13) return;
+          if (!map.has(hr)) {
+            const entry = { hr, item };
+            map.set(hr, entry);
+            byHour.push(entry);
+          } else {
+            map.get(hr).item = item;
+          }
+        });
+        const buckets = [];
+        for (let i = 1; i < byHour.length; i++) {
+          const prev = byHour[i - 1].item;
+          const cur = byHour[i].item;
+          const hr = byHour[i].hr;
+          const xhhDelta = computeXhhCommonDelta(prev.xhh, cur.xhh);
+          const xhhEnd = historyHasXhh(cur)
+            ? Object.values(cur.xhh).reduce((s, p) => s + (Number(p && p.views) || 0), 0)
+            : null;
+          buckets.push({
+            hr,
+            label: hr.slice(5) + ":00",
+            shortLabel: hr.slice(11) + ":00",
+            timeEnd: cur.time || hr + ":00",
+            subscriptions: (Number(cur.subscriptions) || 0) - (Number(prev.subscriptions) || 0),
+            favorited: (Number(cur.favorited) || 0) - (Number(prev.favorited) || 0),
+            views: (Number(cur.views) || 0) - (Number(prev.views) || 0),
+            xhh_views: xhhDelta,
+            endValues: {
+              subscriptions: Number(cur.subscriptions) || 0,
+              favorited: Number(cur.favorited) || 0,
+              views: Number(cur.views) || 0,
+              xhh_views: xhhEnd,
+            },
+          });
+        }
+        return buckets;
+      }
+
+      function renderSvgChart(cfg, history) {
+        const container = document.getElementById(cfg.containerId);
+        const statsEl = document.getElementById(cfg.statsId);
+        const rawPoints = extractSeriesPoints(cfg, history);
+
+        if (!rawPoints.length) {
+          statsEl.innerHTML = "";
+          container.innerHTML = '<div class="chart-empty">暂无历史趋势数据</div>';
+          return;
+        }
+
+        const firstV = rawPoints[0].v;
+        const lastV = rawPoints[rawPoints.length - 1].v;
+        const rangeDelta = lastV - firstV;
+        const peakV = Math.max(...rawPoints.map((p) => p.v));
+        const deltaClass =
+          rangeDelta > 0
+            ? "chart-delta-up"
+            : rangeDelta < 0
+              ? "chart-delta-down"
+              : "";
+        const deltaText =
+          rangeDelta > 0
+            ? `+${formatNumber(rangeDelta)}`
+            : rangeDelta < 0
+              ? formatNumber(rangeDelta)
+              : "±0";
+        statsEl.innerHTML = `
+          <span>区间 <strong class="${deltaClass}">${deltaText}</strong></span>
+          <span>峰值 <strong>${formatNumber(peakV)}</strong></span>
+        `;
+
+        const points = downsamplePoints(rawPoints, 120);
+        const width = Math.max(260, container.clientWidth || 560);
+        const height = container.clientHeight || 146;
+        const padLeft = 46;
+        const padRight = 14;
+        const padTop = 14;
+        const padBottom = 24;
+        const plotW = Math.max(10, width - padLeft - padRight);
+        const plotH = Math.max(10, height - padTop - padBottom);
+
+        const yScale = computeYScale(points.map((p) => p.v));
+        const ySpan = Math.max(1, yScale.max - yScale.min);
+
+        const coords = points.map((p, idx) => {
+          const x =
+            points.length === 1
+              ? padLeft + plotW / 2
+              : padLeft + (idx / (points.length - 1)) * plotW;
+          const y = padTop + plotH - ((p.v - yScale.min) / ySpan) * plotH;
+          const dt = parseHistoryTime(p.t);
+          return { x, y, t: p.t, v: p.v, ms: dt ? dt.getTime() : null };
+        });
+
+        // 模组版本更新竖线标注（仅当更新时间落在当前图表窗口内）
+        let updateMarkerHtml = "";
+        const updatedText =
+          !cfg.isXhh && state.data && state.data.steam
+            ? state.data.steam.time_updated_text
+            : "";
+        const updatedDate = parseHistoryTime(updatedText);
+        if (
+          updatedDate &&
+          coords.length >= 2 &&
+          coords[0].ms &&
+          coords[coords.length - 1].ms
+        ) {
+          const uMs = updatedDate.getTime();
+          if (uMs >= coords[0].ms && uMs <= coords[coords.length - 1].ms) {
+            let markerX = null;
+            for (let i = 0; i < coords.length - 1; i++) {
+              const a = coords[i];
+              const b = coords[i + 1];
+              if (a.ms && b.ms && uMs >= a.ms && uMs <= b.ms) {
+                const ratio = b.ms === a.ms ? 0 : (uMs - a.ms) / (b.ms - a.ms);
+                markerX = a.x + ratio * (b.x - a.x);
+                break;
+              }
+            }
+            if (markerX !== null) {
+              const labelAnchor = markerX > width - 90 ? "end" : "start";
+              const labelX = labelAnchor === "end" ? markerX - 5 : markerX + 5;
+              const hhmm = String(updatedText).slice(11, 16);
+              updateMarkerHtml = `
+                <line x1="${markerX.toFixed(1)}" y1="${padTop}" x2="${markerX.toFixed(1)}" y2="${(padTop + plotH).toFixed(1)}" stroke="rgba(245,185,66,0.58)" stroke-width="1.2" stroke-dasharray="3 3" />
+                <text x="${labelX.toFixed(1)}" y="${padTop + 9}" text-anchor="${labelAnchor}" fill="#f5b942" font-size="10" font-weight="600" class="tnum">版本更新 ${escapeHtml(hhmm)}</text>
+              `;
+            }
+          }
+        }
+
+        const sameDay =
+          points.length > 0 &&
+          points[0].t.slice(0, 10) === points[points.length - 1].t.slice(0, 10);
+
+        const linePath = buildMonotonePath(coords);
+        const baselineY = padTop + plotH;
+        const areaPath =
+          coords.length >= 2
+            ? `${linePath} L ${coords[coords.length - 1].x.toFixed(2)} ${baselineY.toFixed(2)} L ${coords[0].x.toFixed(2)} ${baselineY.toFixed(2)} Z`
+            : "";
+
+        const gridHtml = yScale.ticks
+          .map((tick) => {
+            const y = padTop + plotH - ((tick - yScale.min) / ySpan) * plotH;
+            return `
+              <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${(width - padRight).toFixed(1)}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 4" />
+              <text x="${padLeft - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="#7c879f" font-size="11" class="tnum">${escapeHtml(formatNumber(tick))}</text>
+            `;
+          })
+          .join("");
+
+        const maxXLabels = Math.min(points.length, width < 440 ? 3 : 5);
+        const xIndices = new Set();
+        if (maxXLabels === 1) {
+          xIndices.add(0);
+        } else {
+          for (let i = 0; i < maxXLabels; i++) {
+            xIndices.add(Math.round((i / (maxXLabels - 1)) * (points.length - 1)));
+          }
+        }
+        const xLabelsHtml = [...xIndices]
+          .map((idx) => {
+            const c = coords[idx];
+            const anchor =
+              idx === 0
+                ? "start"
+                : idx === points.length - 1
+                  ? "end"
+                  : "middle";
+            return `<text x="${c.x.toFixed(1)}" y="${height - 4}" text-anchor="${anchor}" fill="#7c879f" font-size="11" class="tnum">${escapeHtml(formatAxisTime(c.t, sameDay))}</text>`;
+          })
+          .join("");
+
+        const showDots = coords.length <= 24;
+        const dotsHtml = showDots
+          ? coords
+              .map(
+                (c) =>
+                  `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.1" fill="#0d121d" stroke="${cfg.color}" stroke-width="2" />`,
+              )
+              .join("")
+          : "";
+
+        container.innerHTML = `
+          <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(cfg.label)}变化趋势">
+            <defs>
+              <linearGradient id="${cfg.gradId}" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="${cfg.color}" stop-opacity="0.30" />
+                <stop offset="100%" stop-color="${cfg.color}" stop-opacity="0.01" />
+              </linearGradient>
+            </defs>
+            ${gridHtml}
+            ${areaPath ? `<path d="${areaPath}" fill="url(#${cfg.gradId})" />` : ""}
+            ${updateMarkerHtml}
+            <path d="${linePath}" fill="none" stroke="${cfg.color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            ${dotsHtml}
+            <line class="hover-line" x1="0" y1="${padTop}" x2="0" y2="${baselineY}" stroke="rgba(255,255,255,0.22)" stroke-dasharray="3 3" style="display:none" />
+            <circle class="hover-halo" cx="0" cy="0" r="8" fill="${cfg.color}" fill-opacity="0.22" style="display:none" />
+            <circle class="hover-dot" cx="0" cy="0" r="4.2" fill="${cfg.color}" stroke="#0b0f18" stroke-width="2" style="display:none" />
+            ${xLabelsHtml}
+          </svg>
+          <div class="chart-tooltip"></div>
+        `;
+
+        const svg = container.querySelector("svg");
+        const hoverLine = svg.querySelector(".hover-line");
+        const hoverHalo = svg.querySelector(".hover-halo");
+        const hoverDot = svg.querySelector(".hover-dot");
+        const tooltip = container.querySelector(".chart-tooltip");
+
+        function showAtClientX(clientX) {
+          const rect = container.getBoundingClientRect();
+          const relX = clientX - rect.left;
+          let nearestIdx = 0;
+          let minDist = Infinity;
+          for (let i = 0; i < coords.length; i++) {
+            const dist = Math.abs(coords[i].x - relX);
+            if (dist < minDist) {
+              minDist = dist;
+              nearestIdx = i;
+            }
+          }
+          const pt = coords[nearestIdx];
+          const prevPt = nearestIdx > 0 ? coords[nearestIdx - 1] : null;
+          const stepDiff = prevPt ? pt.v - prevPt.v : null;
+
+          hoverLine.setAttribute("x1", pt.x.toFixed(1));
+          hoverLine.setAttribute("x2", pt.x.toFixed(1));
+          hoverLine.style.display = "";
+          hoverHalo.setAttribute("cx", pt.x.toFixed(1));
+          hoverHalo.setAttribute("cy", pt.y.toFixed(1));
+          hoverHalo.style.display = "";
+          hoverDot.setAttribute("cx", pt.x.toFixed(1));
+          hoverDot.setAttribute("cy", pt.y.toFixed(1));
+          hoverDot.style.display = "";
+
+          let diffHtml = "";
+          if (stepDiff !== null) {
+            const cls =
+              stepDiff > 0
+                ? "chart-delta-up"
+                : stepDiff < 0
+                  ? "chart-delta-down"
+                  : "";
+            const txt =
+              stepDiff > 0
+                ? `+${formatNumber(stepDiff)}`
+                : stepDiff < 0
+                  ? formatNumber(stepDiff)
+                  : "±0";
+            diffHtml = `<span class="tt-delta ${cls}">${txt}</span>`;
+          }
+
+          tooltip.innerHTML = `
+            <div class="tt-time tnum">${escapeHtml(pt.t)}</div>
+            <div class="tt-val-row tnum">
+              <span class="tt-val" style="color:${cfg.color}">${escapeHtml(formatNumber(pt.v))}</span>
+              ${diffHtml}
+            </div>
+          `;
+          tooltip.classList.add("visible");
+
+          const ttW = tooltip.offsetWidth || 134;
+          const preferRight = pt.x + 14 + ttW <= width;
+          tooltip.style.left = `${preferRight ? pt.x + 14 : Math.max(6, pt.x - ttW - 14)}px`;
+        }
+
+        function hideHover() {
+          hoverLine.style.display = "none";
+          hoverHalo.style.display = "none";
+          hoverDot.style.display = "none";
+          tooltip.classList.remove("visible");
+        }
+
+        container.onpointermove = (ev) => showAtClientX(ev.clientX);
+        container.onpointerleave = hideHover;
+      }
+
+      function renderSvgBarChart(cfg, buckets) {
+        const container = document.getElementById(cfg.containerId);
+        const statsEl = document.getElementById(cfg.statsId);
+        const items = (buckets || []).filter(
+          (b) => typeof b[cfg.key] === "number" && Number.isFinite(b[cfg.key]),
+        );
+
+        if (!items.length) {
+          statsEl.innerHTML = "";
+          container.innerHTML =
+            '<div class="chart-empty">需要至少 2 个小时的采样点才能展示分时新增</div>';
+          return;
+        }
+
+        const totalAdded = items.reduce((s, b) => s + b[cfg.key], 0);
+        const avgPerHr = totalAdded / items.length;
+        let peakItem = items[0];
+        items.forEach((b) => {
+          if (b[cfg.key] > peakItem[cfg.key]) peakItem = b;
+        });
+
+        const totalCls =
+          totalAdded > 0 ? "chart-delta-up" : totalAdded < 0 ? "chart-delta-down" : "";
+        const totalStr =
+          totalAdded > 0
+            ? `+${formatNumber(totalAdded)}`
+            : formatNumber(totalAdded);
+        statsEl.innerHTML = `
+          <span>累计 <strong class="${totalCls}">${totalStr}</strong></span>
+          <span>时均 <strong>${avgPerHr >= 0 ? "+" : ""}${avgPerHr.toFixed(1)}</strong></span>
+          <span>峰值 <strong>${escapeHtml(peakItem.label)} (${peakItem[cfg.key] >= 0 ? "+" : ""}${formatNumber(peakItem[cfg.key])})</strong></span>
+        `;
+
+        const width = Math.max(260, container.clientWidth || 560);
+        const height = container.clientHeight || 146;
+        const padLeft = 46;
+        const padRight = 14;
+        const padTop = 18;
+        const padBottom = 24;
+        const plotW = Math.max(10, width - padLeft - padRight);
+        const plotH = Math.max(10, height - padTop - padBottom);
+
+        const values = items.map((b) => b[cfg.key]);
+        const maxPos = Math.max(1, ...values, 0);
+        const minNeg = Math.min(0, ...values);
+        const rawSpan = Math.max(1, maxPos - minNeg);
+        const stepMag = Math.pow(10, Math.floor(Math.log10(Math.max(1, rawSpan / 2))));
+        const stepNorm = rawSpan / 2 / stepMag;
+        const step = Math.max(
+          1,
+          Math.ceil((stepNorm <= 1 ? 1 : stepNorm <= 2 ? 2 : stepNorm <= 5 ? 5 : 10) * stepMag),
+        );
+        const niceMax = Math.max(step, Math.ceil(maxPos / step) * step);
+        const niceMin = minNeg < 0 ? Math.floor(minNeg / step) * step : 0;
+        const ySpan = Math.max(1, niceMax - niceMin);
+        const zeroY = padTop + plotH - ((0 - niceMin) / ySpan) * plotH;
+
+        const ticks = [];
+        for (let v = niceMin; v <= niceMax + 0.001; v += step) ticks.push(Math.round(v));
+        while (ticks.length > 5) {
+          const reduced = [];
+          for (let i = 0; i < ticks.length; i += 2) reduced.push(ticks[i]);
+          if (reduced[reduced.length - 1] !== ticks[ticks.length - 1]) {
+            reduced.push(ticks[ticks.length - 1]);
+          }
+          ticks.splice(0, ticks.length, ...reduced);
+        }
+
+        const gridHtml = ticks
+          .map((tick) => {
+            const y = padTop + plotH - ((tick - niceMin) / ySpan) * plotH;
+            const stroke = tick === 0 ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.06)";
+            return `
+              <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${(width - padRight).toFixed(1)}" y2="${y.toFixed(1)}" stroke="${stroke}" ${tick === 0 ? "" : 'stroke-dasharray="3 4"'} />
+              <text x="${padLeft - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="#7c879f" font-size="11" class="tnum">${escapeHtml(formatNumber(tick))}</text>
+            `;
+          })
+          .join("");
+
+        const slotW = plotW / items.length;
+        const barW = Math.max(4, Math.min(28, slotW * 0.64));
+        const sameDay = items[0].hr.slice(0, 10) === items[items.length - 1].hr.slice(0, 10);
+
+        const bars = items.map((b, idx) => {
+          const val = b[cfg.key];
+          const cx = padLeft + (idx + 0.5) * slotW;
+          const yVal = padTop + plotH - ((val - niceMin) / ySpan) * plotH;
+          const y = val >= 0 ? yVal : zeroY;
+          const h = Math.max(val === 0 ? 1.5 : 2.5, Math.abs(yVal - zeroY));
+          const isPeak = b === peakItem && val > 0;
+          return { b, idx, val, cx, x: cx - barW / 2, y, h, isPeak };
+        });
+
+        const barsHtml = bars
+          .map((item) => {
+            const fill =
+              item.val < 0
+                ? "#fb7185"
+                : item.val === 0
+                  ? "rgba(255,255,255,0.14)"
+                  : cfg.color;
+            const opacity = item.isPeak ? "0.96" : item.val === 0 ? "0.45" : "0.68";
+            return `<rect class="bar-rect" data-idx="${item.idx}" x="${item.x.toFixed(1)}" y="${item.y.toFixed(1)}" width="${barW.toFixed(1)}" height="${item.h.toFixed(1)}" rx="3" fill="${fill}" fill-opacity="${opacity}" />`;
+          })
+          .join("");
+
+        const maxXLabels = Math.min(items.length, width < 440 ? 4 : 6);
+        const xIndices = new Set();
+        if (maxXLabels === 1) {
+          xIndices.add(0);
+        } else {
+          for (let i = 0; i < maxXLabels; i++) {
+            xIndices.add(Math.round((i / (maxXLabels - 1)) * (items.length - 1)));
+          }
+        }
+        const xLabelsHtml = [...xIndices]
+          .map((idx) => {
+            const item = bars[idx];
+            const anchor = idx === 0 ? "start" : idx === items.length - 1 ? "end" : "middle";
+            const txt = sameDay ? item.b.shortLabel : item.b.label;
+            return `<text x="${item.cx.toFixed(1)}" y="${height - 4}" text-anchor="${anchor}" fill="#7c879f" font-size="11" class="tnum">${escapeHtml(txt)}</text>`;
+          })
+          .join("");
+
+        // 模组版本更新竖线标注（分时新增视图同步标出）
+        let updateMarkerHtml = "";
+        const updatedText =
+          !cfg.isXhh && state.data && state.data.steam
+            ? state.data.steam.time_updated_text
+            : "";
+        if (updatedText && updatedText.length >= 16 && bars.length) {
+          const uHr = updatedText.slice(0, 13);
+          const uMin = Math.min(59, Math.max(0, Number(updatedText.slice(14, 16)) || 0));
+          let markerX = null;
+          const exactIdx = bars.findIndex((item) => item.b.hr === uHr);
+          if (exactIdx !== -1) {
+            markerX = bars[exactIdx].cx - slotW / 2 + (uMin / 60) * slotW;
+          } else if (uHr > bars[0].b.hr && uHr < bars[bars.length - 1].b.hr) {
+            const nextIdx = bars.findIndex((item) => item.b.hr > uHr);
+            if (nextIdx !== -1) {
+              markerX = bars[nextIdx].cx - slotW / 2;
+            }
+          }
+          if (markerX !== null) {
+            const labelAnchor = markerX > width - 92 ? "end" : "start";
+            const labelX = labelAnchor === "end" ? markerX - 5 : markerX + 5;
+            const hhmm = updatedText.slice(11, 16);
+            updateMarkerHtml = `
+              <line x1="${markerX.toFixed(1)}" y1="${padTop}" x2="${markerX.toFixed(1)}" y2="${(padTop + plotH).toFixed(1)}" stroke="rgba(245,185,66,0.62)" stroke-width="1.3" stroke-dasharray="3 3" />
+              <text x="${labelX.toFixed(1)}" y="${padTop - 4}" text-anchor="${labelAnchor}" fill="#f5b942" font-size="10" font-weight="600" class="tnum">版本更新 ${escapeHtml(hhmm)}</text>
+            `;
+          }
+        }
+
+        container.innerHTML = `
+          <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(cfg.hourlyTitle)}">
+            ${gridHtml}
+            ${barsHtml}
+            ${updateMarkerHtml}
+            ${xLabelsHtml}
+          </svg>
+          <div class="chart-tooltip"></div>
+        `;
+
+        const rectNodes = container.querySelectorAll(".bar-rect");
+        const tooltip = container.querySelector(".chart-tooltip");
+
+        function showBarAt(clientX) {
+          const rect = container.getBoundingClientRect();
+          const relX = clientX - rect.left;
+          let nearest = bars[0];
+          let minDist = Infinity;
+          bars.forEach((item) => {
+            const d = Math.abs(item.cx - relX);
+            if (d < minDist) {
+              minDist = d;
+              nearest = item;
+            }
+          });
+          rectNodes.forEach((node, i) => {
+            node.setAttribute(
+              "fill-opacity",
+              i === nearest.idx ? "1" : bars[i].isPeak ? "0.85" : bars[i].val === 0 ? "0.35" : "0.55",
+            );
+          });
+          const endVal = nearest.b.endValues[cfg.key];
+          const sign = nearest.val > 0 ? "+" : "";
+          const valColor = nearest.val < 0 ? "#fb7185" : cfg.color;
+          tooltip.innerHTML = `
+            <div class="tt-time tnum">${escapeHtml(nearest.b.hr)}:00 时段</div>
+            <div class="tt-val-row tnum">
+              <span class="tt-val" style="color:${valColor}">${sign}${escapeHtml(formatNumber(nearest.val))}</span>
+              ${endVal !== null ? `<span class="tt-delta" style="color:var(--muted)">末值 ${escapeHtml(formatNumber(endVal))}</span>` : ""}
+            </div>
+          `;
+          tooltip.classList.add("visible");
+          const ttW = tooltip.offsetWidth || 140;
+          const preferRight = nearest.cx + 12 + ttW <= width;
+          tooltip.style.left = `${preferRight ? nearest.cx + 12 : Math.max(6, nearest.cx - ttW - 12)}px`;
+        }
+
+        function hideBar() {
+          rectNodes.forEach((node, i) => {
+            node.setAttribute(
+              "fill-opacity",
+              bars[i].isPeak ? "0.96" : bars[i].val === 0 ? "0.45" : "0.68",
+            );
+          });
+          tooltip.classList.remove("visible");
+        }
+
+        container.onpointermove = (ev) => showBarAt(ev.clientX);
+        container.onpointerleave = hideBar;
+      }
+
+      function renderChangeInsights(fullHistory, visibleHistory, buckets) {
+        const box = document.getElementById("change-insights");
+        if (!box || !state.data) return;
+        const s = state.data.steam || {};
+
+        // 1. 近 3h 订阅/浏览增速 & 较前 3h 动量
+        let momentumVal = "-";
+        let momentumSub = "采样不足 3 小时";
+        if (fullHistory.length >= 2) {
+          const endPt = fullHistory[fullHistory.length - 1];
+          const endDt = parseHistoryTime(endPt.time);
+          if (endDt) {
+            const t3 = endDt.getTime() - 3 * 3600 * 1000;
+            const t6 = endDt.getTime() - 6 * 3600 * 1000;
+            let pt3 = null;
+            let pt6 = null;
+            fullHistory.forEach((p) => {
+              const dt = parseHistoryTime(p.time);
+              if (!dt) return;
+              if (dt.getTime() <= t3) pt3 = p;
+              if (dt.getTime() <= t6) pt6 = p;
+            });
+            if (pt3) {
+              const dt3 = parseHistoryTime(pt3.time);
+              const hrs3 = Math.max(0.5, (endDt.getTime() - dt3.getTime()) / 3600000);
+              const subRate = ((endPt.subscriptions || 0) - (pt3.subscriptions || 0)) / hrs3;
+              const viewRate = ((endPt.views || 0) - (pt3.views || 0)) / hrs3;
+              momentumVal = `+${subRate.toFixed(1)} 订阅/时`;
+              let trendText = `浏览 +${viewRate.toFixed(0)}/时`;
+              if (pt6) {
+                const dt6 = parseHistoryTime(pt6.time);
+                const hrsPrev = Math.max(0.5, (dt3.getTime() - dt6.getTime()) / 3600000);
+                const prevRate = ((pt3.subscriptions || 0) - (pt6.subscriptions || 0)) / hrsPrev;
+                const diffRate = subRate - prevRate;
+                if (diffRate >= 0.4) {
+                  trendText = `<span class="up">较前3h 加速 +${diffRate.toFixed(1)}</span> · 浏览 +${viewRate.toFixed(0)}/时`;
+                } else if (diffRate <= -0.4) {
+                  trendText = `<span class="warn">较前3h 放缓 ${diffRate.toFixed(1)}</span> · 浏览 +${viewRate.toFixed(0)}/时`;
+                } else {
+                  trendText = `较前3h 平稳 · 浏览 +${viewRate.toFixed(0)}/时`;
+                }
+              }
+              momentumSub = trendText;
+            }
+          }
+        }
+
+        // 2. 区间峰值时段
+        let peakVal = "-";
+        let peakSub = "等待更多时段数据";
+        if (buckets.length) {
+          let best = buckets[0];
+          buckets.forEach((b) => {
+            if (
+              b.subscriptions > best.subscriptions ||
+              (b.subscriptions === best.subscriptions && b.views > best.views)
+            ) {
+              best = b;
+            }
+          });
+          peakVal = best.label;
+          peakSub = `<span class="up">+${formatNumber(best.subscriptions)} 订阅</span> · +${formatNumber(best.views)} 工坊浏览`;
+        }
+
+        // 3. 区间新增转化率 + 小黑盒同口径新增浏览
+        let convVal = "-";
+        let convSub = "区间暂无新增浏览";
+        if (visibleHistory.length >= 2) {
+          const first = visibleHistory[0];
+          const last = visibleHistory[visibleHistory.length - 1];
+          const dSub = (last.subscriptions || 0) - (first.subscriptions || 0);
+          const dView = (last.views || 0) - (first.views || 0);
+          const xhhAdded = buckets.reduce(
+            (sum, b) => sum + (typeof b.xhh_views === "number" ? b.xhh_views : 0),
+            0,
+          );
+          if (dView > 0) {
+            const pct = ((dSub / dView) * 100).toFixed(1);
+            convVal = `${pct}%`;
+            convSub =
+              xhhAdded > 0
+                ? `小黑盒 +${formatNumber(xhhAdded)} 浏览 → 工坊 +${formatNumber(dView)}`
+                : `区间 +${formatNumber(dSub)} 订阅 / +${formatNumber(dView)} 浏览`;
+          }
+        }
+
+        // 4. 留存与净退订
+        const churn =
+          typeof s.lifetime_subscriptions === "number" &&
+          typeof s.subscriptions === "number"
+            ? Math.max(0, s.lifetime_subscriptions - s.subscriptions)
+            : null;
+        const retentionVal = formatPercent(s.subscriptions, s.lifetime_subscriptions);
+        const retentionSub =
+          churn !== null
+            ? `累计 ${formatNumber(s.lifetime_subscriptions)} · 净退订 <span class="${churn > 30 ? "warn" : ""}">${formatNumber(churn)} 人</span>`
+            : "暂无累计订阅数据";
+
+        box.innerHTML = `
+          <div class="insight-item">
+            <div class="insight-label">近 3 小时增速</div>
+            <div class="insight-val">${escapeHtml(momentumVal)}</div>
+            <div class="insight-sub">${momentumSub}</div>
+          </div>
+          <div class="insight-item">
+            <div class="insight-label">区间流量峰值</div>
+            <div class="insight-val">${escapeHtml(peakVal)}</div>
+            <div class="insight-sub">${peakSub}</div>
+          </div>
+          <div class="insight-item">
+            <div class="insight-label">区间新增转化率</div>
+            <div class="insight-val">${escapeHtml(convVal)}</div>
+            <div class="insight-sub">${escapeHtml(convSub)}</div>
+          </div>
+          <div class="insight-item">
+            <div class="insight-label">订阅留存与退订</div>
+            <div class="insight-val" style="color:var(--views)">${escapeHtml(retentionVal)}</div>
+            <div class="insight-sub">${retentionSub}</div>
+          </div>
+        `;
+      }
+
+      function renderAllCharts() {
+        const fullHistory = (state.data && state.data.history) || [];
+        const visibleHistory = filterHistoryByRange(
+          fullHistory,
+          state.range,
+          state.data && state.data.updated_at,
+        );
+        const buckets = buildHourlyBuckets(visibleHistory);
+        document.getElementById("range-points").textContent =
+          state.chartMode === "hourly"
+            ? `${buckets.length} 个时段`
+            : `${visibleHistory.length} 个采样点`;
+
+        renderChangeInsights(fullHistory, visibleHistory, buckets);
+
+        CHART_CONFIGS.forEach((cfg) => {
+          const titleEl = document.getElementById(cfg.titleId);
+          if (titleEl) {
+            titleEl.textContent =
+              state.chartMode === "hourly" ? cfg.hourlyTitle : cfg.totalTitle;
+          }
+          if (state.chartMode === "hourly") {
+            renderSvgBarChart(cfg, buckets);
+          } else {
+            renderSvgChart(cfg, visibleHistory);
+          }
+        });
+      }
+
+      /* ====== Xiaoheihe Renderer ====== */
+      function cookieStatusInfo(status) {
+        if (status === "ok") return { key: "ok", text: "Cookie 正常" };
+        if (status === "expired") return { key: "expired", text: "Cookie 已过期" };
+        if (status === "error") return { key: "error", text: "抓取暂时异常" };
+        return { key: "missing", text: "Cookie 未配置" };
+      }
+
+      function renderXhhStat(kind, label, value, dayPrevious, hourPrevious) {
+        const current = typeof value === "number" ? value : null;
+        const day = metricDiffInfo("昨日", current, dayPrevious);
+        const hour = metricDiffInfo("1h", current, hourPrevious);
+        return `
+          <div class="xhh-stat ${kind}">
+            <div class="xhh-stat-label">${label}</div>
+            <div class="xhh-stat-val tnum">${escapeHtml(formatNumber(current))}</div>
+            <div class="xhh-stat-diffs tnum">
+              <span class="${day.cls}">${escapeHtml(day.text)}</span>
+              <span class="${hour.cls}">${escapeHtml(hour.text)}</span>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderXhh(xhh, yesterdayPoint, hourAgoPoint) {
+        const info = cookieStatusInfo(xhh.cookie_status || "missing");
+        const statusEl = document.getElementById("xhh-status");
+        statusEl.className = "xhh-badge " + info.key;
+        document.getElementById("xhh-status-text").textContent = info.text;
+
+        const list = document.getElementById("xhh-list");
+        const summaryEl = document.getElementById("xhh-summary");
+        const posts = Array.isArray(xhh.posts) ? xhh.posts : [];
+        if (!posts.length) {
+          summaryEl.style.display = "none";
+          const hint =
+            info.key === "missing"
+              ? "暂未同步小黑盒帖子数据，点击「设置 / 更新 Cookie」后即可自动监测。"
+              : "暂无配置的小黑盒监控帖子。";
+          list.innerHTML = `<div class="xhh-empty-card">${escapeHtml(hint)}</div>`;
+          return;
+        }
+
+        const yesterdayXhh = (yesterdayPoint && yesterdayPoint.xhh) || {};
+        const hourAgoXhh = (hourAgoPoint && hourAgoPoint.xhh) || {};
+        const okPosts = posts.filter((p) => p && p.ok);
+
+        if (okPosts.length) {
+          const sumNow = { views: 0, likes: 0, comments: 0 };
+          const sumDay = { views: 0, likes: 0, comments: 0 };
+          let hasDayAll = true;
+          okPosts.forEach((p) => {
+            sumNow.views += Number(p.views) || 0;
+            sumNow.likes += Number(p.likes) || 0;
+            sumNow.comments += Number(p.comments) || 0;
+            const prev = yesterdayXhh[String(p.link_id)];
+            if (prev && typeof prev.views === "number") {
+              sumDay.views += prev.views;
+              sumDay.likes += Number(prev.likes) || 0;
+              sumDay.comments += Number(prev.comments) || 0;
+            } else {
+              hasDayAll = false;
+            }
+          });
+          const dayViewsTag =
+            hasDayAll && sumNow.views > sumDay.views
+              ? ` <span class="up">+${formatNumber(sumNow.views - sumDay.views)}</span>`
+              : "";
+          summaryEl.style.display = "flex";
+          summaryEl.innerHTML = `
+            <span>监控中 <strong>${okPosts.length} 篇</strong></span>
+            <span>总浏览 <strong>${escapeHtml(formatNumber(sumNow.views))}</strong>${dayViewsTag}</span>
+            <span>总点赞 <strong>${escapeHtml(formatNumber(sumNow.likes))}</strong></span>
+            <span>总评论 <strong>${escapeHtml(formatNumber(sumNow.comments))}</strong></span>
+          `;
+        } else {
+          summaryEl.style.display = "none";
+        }
+
+        list.innerHTML = posts
+          .map((post) => {
+            const linkId = String(post.link_id || "");
+            const title = escapeHtml(post.title || linkId || "小黑盒帖子");
+            const url = escapeHtml(safeUrl(post.url || "#"));
+            const selected = state.commentFilter === linkId ? " selected" : "";
+            const headerHtml = `
+              <div class="xhh-card-top">
+                <a class="xhh-card-title" href="${url}" target="_blank" rel="noopener" title="${title}">${title}</a>
+                <div class="xhh-card-actions">
+                  ${
+                    linkId
+                      ? `<button class="xhh-filter-link" type="button" data-post-filter="${escapeHtml(linkId)}" title="在右侧仅查看该帖子的评论">${selected ? "已筛选" : "看评论"}</button>`
+                      : ""
+                  }
+                </div>
+              </div>
+            `;
+            if (!post.ok) {
+              const err = post.error || (info.key === "missing" ? "等待配置 Cookie" : "暂无数据");
+              return `<div class="xhh-card${selected}">${headerHtml}<div class="xhh-card-err">${escapeHtml(err)}</div></div>`;
+            }
+            const previous = yesterdayXhh[linkId] || {};
+            const hourPrevious = hourAgoXhh[linkId] || {};
+            return `
+              <div class="xhh-card${selected}">
+                ${headerHtml}
+                <div class="xhh-stats">
+                  ${renderXhhStat("views", "浏览量", post.views, previous.views, hourPrevious.views)}
+                  ${renderXhhStat("likes", "点赞", post.likes, previous.likes, hourPrevious.likes)}
+                  ${renderXhhStat("comments", "评论", post.comments, previous.comments, hourPrevious.comments)}
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      }
+
+      /* ====== Comments & Nested Threads (Preserving all 44d171d rules) ====== */
       function isXhhComment(comment) {
         const id = String((comment && comment.id) || "");
         const source = String((comment && comment.source) || "");
@@ -888,17 +3200,39 @@
             return `${pick("year")}-${pick("month")}-${pick("day")} ${pick("hour")}:${pick("minute")}`;
           }
         }
+        // 兼容旧数据里残留的 Steam 中文 PST/PDT 时间字符串
+        const steamCn = text.match(
+          /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*(上午|下午)?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(PST|PDT)?/i,
+        );
+        if (steamCn) {
+          let hr = Number(steamCn[5]);
+          if (steamCn[4] === "下午" && hr < 12) hr += 12;
+          if (steamCn[4] === "上午" && hr === 12) hr = 0;
+          const offsetHours = (steamCn[8] || "PST").toUpperCase() === "PDT" ? -7 : -8;
+          const d = new Date(
+            Date.UTC(
+              Number(steamCn[1]),
+              Number(steamCn[2]) - 1,
+              Number(steamCn[3]),
+              hr - offsetHours,
+              Number(steamCn[6]),
+              Number(steamCn[7] || 0),
+            ),
+          );
+          const bj = new Date(d.getTime() + 8 * 3600 * 1000);
+          const p2 = (n) => String(n).padStart(2, "0");
+          return `${bj.getUTCFullYear()}-${p2(bj.getUTCMonth() + 1)}-${p2(bj.getUTCDate())} ${p2(bj.getUTCHours())}:${p2(bj.getUTCMinutes())}`;
+        }
         return text;
       }
 
-      function collectDashboardComments(data) {
+      function collectRawComments(data) {
         const recent = data.recent_comments || [];
-        // 新脚本会把小黑盒评论写进 recent_comments；旧 data.json 则从帖子里补齐
-        let comments;
         const recentXhh = recent.filter(isXhhComment);
         const postsHaveThreads = ((data.xhh && data.xhh.posts) || []).some((post) =>
           (post.recent_comments || []).some((comment) => comment.root_id),
         );
+        let comments;
         if (recentXhh.length && recentXhh.every((comment) => comment.root_id)) {
           comments = recent.map((comment) => ({
             ...comment,
@@ -918,10 +3252,7 @@
           });
           comments = steamComments
             .concat(xhhComments)
-            .map((comment) => ({
-              ...comment,
-              time: formatCommentTime(comment.time),
-            }))
+            .map((comment) => ({ ...comment, time: formatCommentTime(comment.time) }))
             .sort((a, b) => String(b.time || "").localeCompare(String(a.time || "")));
         } else if (recent.some(isXhhComment)) {
           comments = recent.map((comment) => ({
@@ -941,10 +3272,11 @@
             });
           });
           comments = recent
+            .map((comment) => ({ ...comment, time: formatCommentTime(comment.time) }))
             .concat(xhhComments)
             .sort((a, b) => String(b.time || "").localeCompare(String(a.time || "")));
         }
-        return comments.filter(shouldDisplayComment);
+        return comments;
       }
 
       function isNestedComment(comment) {
@@ -956,8 +3288,8 @@
 
       function shouldDisplayComment(comment) {
         if (!comment || !comment.is_author) return true;
-        // Steam 作者评论继续隐藏；小黑盒只展示作者的楼中楼
-        return isXhhComment(comment) && isNestedComment(comment);
+        if (isXhhComment(comment)) return isNestedComment(comment);
+        return state.showSteamAuthor;
       }
 
       function commentRootId(comment) {
@@ -969,11 +3301,7 @@
         const threadMap = {};
         (comments || []).forEach((comment) => {
           if (!isXhhComment(comment)) {
-            threads.push({
-              root: comment,
-              replies: [],
-              latest: comment.time || "",
-            });
+            threads.push({ root: comment, replies: [], latest: comment.time || "" });
             return;
           }
           const rootId = commentRootId(comment);
@@ -1064,7 +3392,11 @@
         return urlMatched ? urlMatched[1] : "";
       }
 
-      function filterComments(comments, filterId) {
+      function visibleBaseComments() {
+        return state.rawComments.filter(shouldDisplayComment);
+      }
+
+      function filterCommentsBySource(comments, filterId) {
         if (!filterId || filterId === "all") return comments;
         if (filterId === "steam") {
           return comments.filter((comment) => !isXhhComment(comment));
@@ -1072,18 +3404,13 @@
         return comments.filter((comment) => commentLinkId(comment) === filterId);
       }
 
-      let dashboardComments = [];
-      let dashboardPosts = [];
-      let dashboardEmojiMap = {};
-      let commentFilter = "all";
-
       function renderCommentText(element, text) {
         element.textContent = "";
         const parts = String(text || "").split(/(\[[A-Za-z0-9]+_[^\[\]]+\])/g);
         parts.forEach((part) => {
           const matched = part.match(/^\[([A-Za-z0-9]+)_([^\[\]]+)\]$/);
           const emojiUrl = matched
-            ? safeImageUrl(dashboardEmojiMap[`${matched[1]}_${matched[2]}`] || "")
+            ? safeImageUrl(state.dashboardEmojiMap[`${matched[1]}_${matched[2]}`] || "")
             : "";
           if (!emojiUrl) {
             element.appendChild(document.createTextNode(part));
@@ -1093,6 +3420,7 @@
           img.className = "comment-emoji";
           img.src = emojiUrl;
           img.alt = part;
+          img.loading = "lazy";
           img.referrerPolicy = "no-referrer";
           img.onerror = () => {
             img.replaceWith(document.createTextNode(part));
@@ -1103,32 +3431,45 @@
 
       function renderCommentFilters() {
         const box = document.getElementById("comment-filters");
+        const base = visibleBaseComments();
+        const steamCount = base.filter((c) => !isXhhComment(c)).length;
+
         const filters = [
-          { id: "all", label: "全部" },
-          { id: "steam", label: "Steam 评论" },
+          { id: "all", label: "全部", count: base.length, isXhh: false },
+          { id: "steam", label: "Steam", count: steamCount, isXhh: false },
         ].concat(
-          dashboardPosts.map((post) => ({
-            id: String(post.link_id || ""),
-            label: shortPostTitle(post.title || post.link_id),
-            title: post.title || post.link_id || "小黑盒文章",
-          })),
+          state.dashboardPosts.map((post) => {
+            const id = String(post.link_id || "");
+            const cnt = base.filter((c) => commentLinkId(c) === id).length;
+            return {
+              id,
+              label: shortPostTitle(post.title || id),
+              title: post.title || id || "小黑盒文章",
+              count: cnt,
+              isXhh: true,
+            };
+          }),
         );
+
         box.innerHTML = filters
           .filter((item) => item.id)
           .map((item) => {
-            const active = item.id === commentFilter ? " active" : "";
+            const active = item.id === state.commentFilter ? " active" : "";
+            const xhhCls = item.isXhh ? " xhh-pill" : "";
             const title = escapeHtml(item.title || item.label);
-            return `<button class="comment-filter${active}" type="button" data-filter="${escapeHtml(item.id)}" title="${title}">${escapeHtml(item.label)}</button>`;
+            return `<button class="comment-filter${xhhCls}${active}" type="button" data-filter="${escapeHtml(item.id)}" title="${title}"><span>${escapeHtml(item.label)}</span><span class="filter-num tnum">${item.count}</span></button>`;
           })
           .join("");
       }
 
       function fillAvatar(avatarBox, comment) {
+        avatarBox.style.background = avatarGradient(comment.author);
         const avatarUrl = safeImageUrl(comment.avatar || "");
         if (avatarUrl) {
           const img = document.createElement("img");
           img.src = avatarUrl;
           img.alt = comment.author || "头像";
+          img.loading = "lazy";
           img.referrerPolicy = "no-referrer";
           img.onerror = () => {
             avatarBox.textContent = avatarText(comment.author);
@@ -1155,51 +3496,91 @@
           ? ""
           : `<div class="comment-source">
               <span class="source-tag ${xhhComment ? "xhh" : "steam"}">${xhhComment ? "小黑盒" : "Steam"}</span>
-              ${sourceTitle ? `<span class="source-title">${escapeHtml(sourceTitle)}</span>` : ""}
-              <a class="comment-link" href="${escapeHtml(safeUrl(comment.url))}" target="_blank" rel="noopener">原文</a>
+              ${sourceTitle ? `<span class="source-title" title="${escapeHtml(sourceTitle)}">${escapeHtml(sourceTitle)}</span>` : ""}
+              <a class="comment-link" href="${escapeHtml(safeUrl(comment.url))}" target="_blank" rel="noopener">原文 ↗</a>
             </div>`;
+        const replyLine = comment.reply_to
+          ? `<div class="comment-reply-target">回复 <strong>${escapeHtml(comment.reply_to)}</strong></div>`
+          : "";
+
         wrap.innerHTML = `
           <div class="avatar"></div>
           <div class="comment-main">
             <div class="comment-top">
               <div class="comment-author">
-                <a href="${escapeHtml(authorUrl)}" target="_blank" rel="noopener">${escapeHtml(comment.author)}</a>${badge}
+                <a href="${escapeHtml(authorUrl)}" target="_blank" rel="noopener">${escapeHtml(comment.author || "未知用户")}</a>${badge}
               </div>
             </div>
-            ${
-              isReply
-                ? comment.reply_to
-                  ? `<div class="comment-reply">回复 ${escapeHtml(comment.reply_to)}</div>`
-                  : ""
-                : `${sourceHtml}
-                  ${comment.reply_to ? `<div class="comment-reply">回复 ${escapeHtml(comment.reply_to)}</div>` : ""}`
-            }
+            ${isReply ? replyLine : sourceHtml + replyLine}
             <div class="comment-text"></div>
-            <div class="comment-time" title="${escapeHtml(rawTime)}">${escapeHtml(prettyCommentTime(comment.time))}</div>
+            <div class="comment-time tnum" title="${escapeHtml(rawTime)}">${escapeHtml(prettyCommentTime(comment.time))}</div>
           </div>
         `;
         fillAvatar(wrap.querySelector(".avatar"), comment);
-        renderCommentText(wrap.querySelector(".comment-text"), comment.text);
+        const textEl = wrap.querySelector(".comment-text");
+        const rawText = String(comment.text || "");
+        renderCommentText(textEl, rawText);
+
+        // 仅对较长的主楼评论提供展开/收起
+        if (!isReply && (rawText.length > 220 || rawText.split("\n").length > 6)) {
+          textEl.classList.add("clamped");
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "expand-btn";
+          btn.textContent = "展开全文";
+          btn.addEventListener("click", () => {
+            const expanded = !textEl.classList.contains("clamped");
+            textEl.classList.toggle("clamped", expanded);
+            btn.textContent = expanded ? "展开全文" : "收起";
+          });
+          textEl.insertAdjacentElement("afterend", btn);
+        }
         return wrap;
+      }
+
+      function threadMatchesQuery(thread, query) {
+        if (!query) return true;
+        const all = (thread.root ? [thread.root] : []).concat(thread.replies || []);
+        return all.some((c) => {
+          const hay = `${c.author || ""} ${c.reply_to || ""} ${c.text || ""} ${c.source || ""}`.toLowerCase();
+          return hay.includes(query);
+        });
       }
 
       function renderCommentList() {
         const commentList = document.getElementById("comment-list");
-        const comments = filterComments(dashboardComments, commentFilter);
-        const threads = groupCommentThreads(comments);
-        commentList.innerHTML = "";
+        const base = visibleBaseComments();
+        const sourceFiltered = filterCommentsBySource(base, state.commentFilter);
+        const allThreads = groupCommentThreads(sourceFiltered);
+        const query = state.commentQuery.trim().toLowerCase();
+        const threads = query
+          ? allThreads.filter((t) => threadMatchesQuery(t, query))
+          : allThreads;
+
+        const visibleCommentTotal = threads.reduce(
+          (sum, t) => sum + (t.root ? 1 : 0) + (t.replies ? t.replies.length : 0),
+          0,
+        );
         document.getElementById("comment-count").textContent =
-          comments.length + " 条";
+          query && visibleCommentTotal !== sourceFiltered.length
+            ? `${visibleCommentTotal} / ${sourceFiltered.length} 条`
+            : `${visibleCommentTotal} 条`;
+
+        commentList.innerHTML = "";
         if (!threads.length) {
-          commentList.innerHTML =
-            '<li class="empty-comments">暂无抓取到的评论</li>';
+          commentList.innerHTML = `<li class="empty-comments">${
+            sourceFiltered.length ? "没有匹配关键词的评论" : "暂无抓取到的评论"
+          }</li>`;
           return;
         }
+
+        const frag = document.createDocumentFragment();
         threads.forEach((thread) => {
           const li = document.createElement("li");
-          li.className = "comment-item";
           const head = thread.root || thread.replies[0];
           const replies = thread.root ? thread.replies : thread.replies.slice(1);
+          li.className =
+            "comment-item" + (head && head.is_author ? " is-author-root" : "");
           const headBlock = createCommentBody(head, !thread.root);
           li.appendChild(headBlock.querySelector(".avatar"));
           const main = headBlock.querySelector(".comment-main");
@@ -1212,255 +3593,321 @@
             main.appendChild(replyBox);
           }
           li.appendChild(main);
-          commentList.appendChild(li);
+          frag.appendChild(li);
+        });
+        commentList.appendChild(frag);
+      }
+
+      function syncSelectedXhhCards() {
+        document.querySelectorAll(".xhh-card").forEach((card) => {
+          const btn = card.querySelector("[data-post-filter]");
+          const id = btn ? btn.getAttribute("data-post-filter") : "";
+          const active = Boolean(id && id === state.commentFilter);
+          card.classList.toggle("selected", active);
+          if (btn) btn.textContent = active ? "已筛选" : "看评论";
         });
       }
 
-      function formatChartLabel(timeText) {
-        // 横轴只保留月日和时分，避免年份把刻度挤在一起
-        return String(timeText || "").replace(/^\d{4}-/, "");
-      }
+      /* ====== Main Data Loader ====== */
+      async function loadData(showFeedback = false) {
+        if (state.isLoading) return;
+        state.isLoading = true;
+        const refreshBtn = document.getElementById("refresh-btn");
+        const refreshIcon = document.getElementById("refresh-icon");
+        refreshBtn.disabled = true;
+        refreshIcon.classList.add("spin");
 
-      function renderTrendChart(
-        canvasId,
-        label,
-        labels,
-        values,
-        color,
-        fillColor,
-        fullLabels,
-      ) {
-        new Chart(document.getElementById(canvasId), {
-          type: "line",
-          data: {
-            labels,
-            datasets: [
-              {
-                label,
-                data: values,
-                borderColor: color,
-                backgroundColor: fillColor,
-                fill: true,
-                tension: 0.3,
-                pointRadius: 2,
-                pointHoverRadius: 5,
-                pointHitRadius: 10,
-                borderWidth: 2,
-              },
-            ],
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: { mode: "index", intersect: false },
-            hover: { mode: "index", intersect: false },
-            plugins: {
-              legend: { display: false },
-              tooltip: {
-                enabled: true,
-                callbacks: {
-                  title(items) {
-                    const index = items[0] ? items[0].dataIndex : 0;
-                    return (fullLabels && fullLabels[index]) || (items[0] && items[0].label) || "";
-                  },
-                  label(item) {
-                    const value =
-                      typeof item.raw === "number"
-                        ? item.raw.toLocaleString()
-                        : item.formattedValue;
-                    return `${item.dataset.label}: ${value}`;
-                  },
-                },
-              },
-            },
-            scales: {
-              x: {
-                ticks: { color: "#8d95a8", maxTicksLimit: 6 },
-                grid: { color: "rgba(255,255,255,0.05)" },
-              },
-              y: {
-                ticks: { color: "#8d95a8" },
-                grid: { color: "rgba(255,255,255,0.05)" },
-              },
-            },
-          },
-        });
-      }
+        try {
+          const res = await fetch("./data.json?t=" + Date.now(), {
+            cache: "no-store",
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          state.data = data;
 
-      async function loadData() {
-        const res = await fetch("./data.json?t=" + Date.now());
-        if (!res.ok) {
+          const s = data.steam || {};
+          const history = Array.isArray(data.history) ? data.history : [];
+
+          const title = s.title || "Mod 订阅与评论监控看板";
+          document.getElementById("mod-title").textContent = title;
+          document.title = `${title} · 监控看板`;
+
+          // Cover image
+          const coverUrl = safeImageUrl(s.preview_url || "");
+          const coverBox = document.getElementById("mod-cover");
+          if (coverUrl && !coverBox.querySelector("img")) {
+            const img = document.createElement("img");
+            img.src = coverUrl;
+            img.alt = title;
+            img.referrerPolicy = "no-referrer";
+            img.onerror = () => img.remove();
+            coverBox.innerHTML = "";
+            coverBox.appendChild(img);
+          }
+
+          // Steam Workshop direct link
+          const firstSteam = (data.recent_comments || []).find(
+            (c) => c && !isXhhComment(c) && c.url,
+          );
+          const wsUrl = s.url || (firstSteam && firstSteam.url) || "";
+          const wsLink = document.getElementById("workshop-link");
+          if (wsUrl && safeUrl(wsUrl) !== "#") {
+            wsLink.href = safeUrl(wsUrl);
+            wsLink.style.display = "inline-flex";
+          }
+
+          // Meta chips
+          const metaChips = [];
+          if (s.time_updated_text) {
+            metaChips.push(
+              `<span class="meta-chip">模组更新 <strong class="tnum">${escapeHtml(s.time_updated_text)}</strong></span>`,
+            );
+          }
+          if (s.file_size_text) {
+            metaChips.push(
+              `<span class="meta-chip">包体大小 <strong class="tnum">${escapeHtml(s.file_size_text)}</strong></span>`,
+            );
+          }
+          if (s.time_created_text) {
+            metaChips.push(
+              `<span class="meta-chip">首次发布 <strong class="tnum">${escapeHtml(s.time_created_text.slice(0, 10))}</strong></span>`,
+            );
+          }
+          document.getElementById("mod-meta").innerHTML =
+            metaChips.join("") || '<span class="meta-chip">等待模组元信息</span>';
+
           document.getElementById("updated-at").textContent =
-            "暂无数据，请先在服务器运行一次监控";
-          return;
+            "更新于 " + (data.updated_at || "-");
+          updateLiveStatus();
+
+          // KPI Values & Dual Diffs (Yesterday + 1 Hour Ago)
+          document.getElementById("subs").textContent = formatNumber(s.subscriptions);
+          document.getElementById("favs").textContent = formatNumber(s.favorited);
+          document.getElementById("views").textContent = formatNumber(s.views);
+
+          const today = String(data.updated_at || "").slice(0, 10);
+          const yesterdayPoint = findYesterdayPoint(history, today, false);
+          const hourAgoPoint = findHourAgoPoint(history, data.updated_at, false);
+          renderMetricDiffs(
+            "subs-diff",
+            s.subscriptions,
+            yesterdayPoint && yesterdayPoint.subscriptions,
+            hourAgoPoint && hourAgoPoint.subscriptions,
+          );
+          renderMetricDiffs(
+            "favs-diff",
+            s.favorited,
+            yesterdayPoint && yesterdayPoint.favorited,
+            hourAgoPoint && hourAgoPoint.favorited,
+          );
+          renderMetricDiffs(
+            "views-diff",
+            s.views,
+            yesterdayPoint && yesterdayPoint.views,
+            hourAgoPoint && hourAgoPoint.views,
+          );
+
+          document.getElementById("subs-foot").innerHTML = `
+            <span>累计订阅 <strong>${escapeHtml(formatNumber(s.lifetime_subscriptions))}</strong></span>
+            <span>留存率 <strong>${escapeHtml(formatPercent(s.subscriptions, s.lifetime_subscriptions))}</strong></span>
+          `;
+          document.getElementById("favs-foot").innerHTML = `
+            <span>累计收藏 <strong>${escapeHtml(formatNumber(s.lifetime_favorited))}</strong></span>
+            <span>收藏/订阅 <strong>${escapeHtml(formatPercent(s.favorited, s.subscriptions))}</strong></span>
+          `;
+          document.getElementById("views-foot").innerHTML = `
+            <span>浏览转化率 <strong>${escapeHtml(formatPercent(s.subscriptions, s.views))}</strong></span>
+            <span>历史采样 <strong>${history.length} 条</strong></span>
+          `;
+
+          // Xiaoheihe (skipping history points without xhh snapshot)
+          state.dashboardPosts = ((data.xhh && data.xhh.posts) || []).filter(
+            (post) => post && post.link_id,
+          );
+          state.dashboardEmojiMap = data.emoji_map || {};
+          state.rawComments = collectRawComments(data);
+
+          const validFilters = ["all", "steam"].concat(
+            state.dashboardPosts.map((post) => String(post.link_id)),
+          );
+          if (!validFilters.includes(state.commentFilter)) {
+            state.commentFilter = "all";
+          }
+
+          renderXhh(
+            data.xhh || {},
+            findYesterdayPoint(history, today, true),
+            findHourAgoPoint(history, data.updated_at, true),
+          );
+          renderAllCharts();
+          renderCommentFilters();
+          renderCommentList();
+
+          if (showFeedback) {
+            showToast("数据已更新 · " + (data.updated_at || "刚刚"));
+          }
+        } catch (err) {
+          const pill = document.getElementById("live-pill");
+          pill.classList.remove("stale");
+          pill.classList.add("error");
+          document.getElementById("live-text").textContent = "加载失败";
+          if (!state.data) {
+            document.getElementById("updated-at").textContent = "暂无数据";
+            document.getElementById("updated-rel").textContent =
+              "请先在服务器运行一次监控";
+          } else if (showFeedback) {
+            showToast("刷新失败，请检查网络连接");
+          }
+        } finally {
+          state.isLoading = false;
+          refreshBtn.disabled = false;
+          refreshIcon.classList.remove("spin");
         }
-        const data = await res.json();
-        const s = data.steam || {};
-        const history = data.history || [];
+      }
 
-        document.getElementById("mod-title").textContent =
-          s.title || "Mod 订阅与评论监控看板";
-        document.getElementById("updated-at").textContent =
-          "看板更新：" + (data.updated_at || "-");
-        document.getElementById("mod-version").textContent =
-          "模组更新：" +
-          (s.time_updated_text || "-") +
-          "  ·  文件大小：" +
-          (s.file_size_text || "-");
-        document.getElementById("subs").textContent = formatNumber(
-          s.subscriptions,
-        );
-        document.getElementById("favs").textContent = formatNumber(s.favorited);
-        document.getElementById("views").textContent = formatNumber(s.views);
-        // 面板新增按自然日对比：取昨天最后一条记录，而不是上一次 5 分钟检测
-        const today = String(data.updated_at || "").slice(0, 10);
-        const yesterdayPoint = findYesterdayPoint(history, today);
-        const hourAgoPoint = findHourAgoPoint(history, data.updated_at);
-        renderMetricDiffs(
-          "subs-diff",
-          s.subscriptions,
-          yesterdayPoint && yesterdayPoint.subscriptions,
-          hourAgoPoint && hourAgoPoint.subscriptions,
-        );
-        renderMetricDiffs(
-          "favs-diff",
-          s.favorited,
-          yesterdayPoint && yesterdayPoint.favorited,
-          hourAgoPoint && hourAgoPoint.favorited,
-        );
-        renderMetricDiffs(
-          "views-diff",
-          s.views,
-          yesterdayPoint && yesterdayPoint.views,
-          hourAgoPoint && hourAgoPoint.views,
-        );
+      /* ====== Event Bindings ====== */
+      document.getElementById("chart-mode-tabs").addEventListener("click", (e) => {
+        const btn = e.target.closest(".seg-btn");
+        if (!btn) return;
+        state.chartMode = btn.dataset.mode || "total";
+        document
+          .querySelectorAll("#chart-mode-tabs .seg-btn")
+          .forEach((b) => b.classList.toggle("active", b === btn));
+        renderAllCharts();
+      });
 
-        // 对比数字仍用完整历史；折线图最多画最近 3 天
-        const chartHistory = historyWithinDays(history, 3, data.updated_at);
-        const fullLabels = chartHistory.map((h) => h.time);
-        const labels = fullLabels.map(formatChartLabel);
-        renderTrendChart(
-          "subsChart",
-          "订阅人数",
-          labels,
-          chartHistory.map((h) => h.subscriptions),
-          "#6ea0ff",
-          "rgba(110,160,255,0.14)",
-          fullLabels,
-        );
-        renderTrendChart(
-          "favsChart",
-          "收藏数",
-          labels,
-          chartHistory.map((h) => h.favorited),
-          "#f0b429",
-          "rgba(240,180,41,0.14)",
-          fullLabels,
-        );
-        renderTrendChart(
-          "viewsChart",
-          "浏览量",
-          labels,
-          chartHistory.map((h) => h.views),
-          "#3dd6a5",
-          "rgba(61,214,165,0.14)",
-          fullLabels,
-        );
+      document.getElementById("range-tabs").addEventListener("click", (e) => {
+        const btn = e.target.closest(".seg-btn");
+        if (!btn) return;
+        state.range = btn.dataset.range || "3d";
+        document
+          .querySelectorAll("#range-tabs .seg-btn")
+          .forEach((b) => b.classList.toggle("active", b === btn));
+        renderAllCharts();
+      });
 
-        renderXhh(
-          data.xhh || {},
-          findYesterdayPoint(history, today, true),
-          findHourAgoPoint(history, data.updated_at, true),
-        );
-
-        dashboardPosts = ((data.xhh && data.xhh.posts) || []).filter(
-          (post) => post && post.link_id,
-        );
-        dashboardEmojiMap = data.emoji_map || {};
-        dashboardComments = collectDashboardComments(data);
-        const validFilters = ["all", "steam"].concat(
-          dashboardPosts.map((post) => String(post.link_id)),
-        );
-        if (!validFilters.includes(commentFilter)) {
-          commentFilter = "all";
-        }
+      document.getElementById("comment-filters").addEventListener("click", (e) => {
+        const btn = e.target.closest(".comment-filter");
+        if (!btn) return;
+        state.commentFilter = btn.getAttribute("data-filter") || "all";
         renderCommentFilters();
         renderCommentList();
-      }
-      function cookieStatusText(status) {
-        if (status === "ok") return "正常";
-        if (status === "expired") return "已过期";
-        return "未配置";
-      }
+        syncSelectedXhhCards();
+      });
 
-      function renderXhhStat(kind, label, value, dayPrevious, hourPrevious) {
-        const current = typeof value === "number" ? value : null;
-        const day = metricDiffInfo("较昨日", current, dayPrevious);
-        const hour = metricDiffInfo("较上小时", current, hourPrevious);
-        return `
-          <div class="xhh-stat ${kind}">
-            <div class="stat-label">${label}</div>
-            <div class="stat-val">${formatNumber(current)}</div>
-            <div class="stat-diff">
-              <span class="${day.up ? "up" : ""}">${day.text}</span>
-              <span class="${hour.up ? "up" : ""}">${hour.text}</span>
-            </div>
-          </div>
-        `;
-      }
-
-      function renderXhh(xhh, yesterdayPoint, hourAgoPoint) {
-        const status = xhh.cookie_status || "missing";
-        const statusEl = document.getElementById("xhh-status");
-        statusEl.textContent = "Cookie 状态：" + cookieStatusText(status);
-        statusEl.className = "xhh-status " + status;
-
-        const list = document.getElementById("xhh-list");
-        const posts = xhh.posts || [];
-        if (!posts.length) {
-          list.innerHTML = '<div class="xhh-meta">暂无小黑盒监控页面</div>';
-          return;
+      document.getElementById("xhh-list").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-post-filter]");
+        if (!btn) return;
+        const postId = btn.getAttribute("data-post-filter") || "all";
+        state.commentFilter = state.commentFilter === postId ? "all" : postId;
+        renderCommentFilters();
+        renderCommentList();
+        syncSelectedXhhCards();
+        if (window.innerWidth <= 1160) {
+          document.querySelector(".comments-panel").scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          });
         }
-        const yesterdayXhh = (yesterdayPoint && yesterdayPoint.xhh) || {};
-        const hourAgoXhh = (hourAgoPoint && hourAgoPoint.xhh) || {};
-        list.innerHTML = posts
-          .map((post) => {
-            const title = escapeHtml(post.title || post.link_id || "小黑盒帖子");
-            const url = escapeHtml(safeUrl(post.url || "#"));
-            if (!post.ok) {
-              return `<div class="xhh-card"><a href="${url}" target="_blank" rel="noopener">${title}</a><div class="xhh-meta">暂无数据</div></div>`;
-            }
-            const previous = yesterdayXhh[String(post.link_id)] || {};
-            const hourPrevious = hourAgoXhh[String(post.link_id)] || {};
-            return `<div class="xhh-card"><a href="${url}" target="_blank" rel="noopener">${title}</a><div class="xhh-stats">${renderXhhStat("views", "浏览量", post.views, previous.views, hourPrevious.views)}${renderXhhStat("likes", "点赞", post.likes, previous.likes, hourPrevious.likes)}${renderXhhStat("comments", "评论", post.comments, previous.comments, hourPrevious.comments)}</div></div>`;
-          })
-          .join("");
-      }
+      });
 
-      document.getElementById("comment-filters").addEventListener("click", (event) => {
-        const button = event.target.closest(".comment-filter");
-        if (!button) return;
-        commentFilter = button.getAttribute("data-filter") || "all";
+      const steamAuthorBtn = document.getElementById("toggle-steam-author");
+      steamAuthorBtn.addEventListener("click", () => {
+        state.showSteamAuthor = !state.showSteamAuthor;
+        steamAuthorBtn.classList.toggle("active", state.showSteamAuthor);
         renderCommentFilters();
         renderCommentList();
       });
 
+      const searchInput = document.getElementById("comment-search");
+      const searchClear = document.getElementById("search-clear");
+      searchInput.addEventListener("input", () => {
+        state.commentQuery = searchInput.value;
+        searchClear.classList.toggle("show", Boolean(searchInput.value));
+        renderCommentList();
+      });
+      searchClear.addEventListener("click", () => {
+        searchInput.value = "";
+        state.commentQuery = "";
+        searchClear.classList.remove("show");
+        renderCommentList();
+        searchInput.focus();
+      });
+
+      document
+        .getElementById("refresh-btn")
+        .addEventListener("click", () => loadData(true));
+
+      function setupAutoRefresh() {
+        clearInterval(state.autoRefreshTimer);
+        if (!state.autoRefresh) return;
+        state.autoRefreshTimer = setInterval(() => {
+          if (document.visibilityState === "visible") {
+            loadData(false);
+          }
+        }, 60 * 1000);
+      }
+
+      const autoBtn = document.getElementById("auto-refresh-btn");
+      autoBtn.addEventListener("click", () => {
+        state.autoRefresh = !state.autoRefresh;
+        autoBtn.classList.toggle("active-toggle", state.autoRefresh);
+        document.getElementById("auto-refresh-label").textContent =
+          state.autoRefresh ? "自动刷新" : "已暂停";
+        setupAutoRefresh();
+        showToast(state.autoRefresh ? "已开启每分钟自动刷新" : "已暂停自动刷新");
+      });
+
+      /* ====== Modal Logic ====== */
       const modal = document.getElementById("xhh-modal");
-      document.getElementById("xhh-open").addEventListener("click", () => {
+      const tokenInput = document.getElementById("xhh-token");
+      const cookieInput = document.getElementById("xhh-cookie");
+      const msgEl = document.getElementById("xhh-msg");
+      const saveBtn = document.getElementById("xhh-save");
+
+      function setModalMsg(text, kind = "") {
+        msgEl.textContent = text;
+        msgEl.className = "modal-msg" + (kind ? " " + kind : "");
+      }
+
+      function openModal() {
+        setModalMsg("");
         modal.classList.add("show");
-      });
-      document.getElementById("xhh-cancel").addEventListener("click", () => {
+        setTimeout(() => tokenInput.focus(), 60);
+      }
+
+      function closeModal() {
         modal.classList.remove("show");
+      }
+
+      document.getElementById("xhh-open").addEventListener("click", openModal);
+      document.getElementById("xhh-cancel").addEventListener("click", closeModal);
+      document.getElementById("xhh-close").addEventListener("click", closeModal);
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) closeModal();
       });
-      document.getElementById("xhh-save").addEventListener("click", async () => {
-        const msg = document.getElementById("xhh-msg");
-        const adminToken = document.getElementById("xhh-token").value.trim();
-        const cookie = document.getElementById("xhh-cookie").value.trim();
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && modal.classList.contains("show")) {
+          closeModal();
+        }
+      });
+      document
+        .getElementById("toggle-token-vis")
+        .addEventListener("click", () => {
+          tokenInput.type = tokenInput.type === "password" ? "text" : "password";
+        });
+
+      saveBtn.addEventListener("click", async () => {
+        const adminToken = tokenInput.value.trim();
+        const cookie = cookieInput.value.trim();
         if (!adminToken || !cookie) {
-          msg.textContent = "请填写管理密码和 Cookie";
+          setModalMsg("请填写管理密码和完整 Cookie", "err");
           return;
         }
-        msg.textContent = "正在提交...";
+        saveBtn.disabled = true;
+        saveBtn.textContent = "正在验证...";
+        setModalMsg("正在提交并验证 Cookie 有效性...", "info");
+
         try {
           // 走同域 /api，避免 8080 页面去请求 8787 时被跨域或混合内容拦住
           const res = await fetch("/api/xhh-cookie", {
@@ -1471,23 +3918,56 @@
             },
             body: JSON.stringify({ cookie }),
           });
-          const result = await res.json();
-          if (!res.ok || !result.ok) {
-            msg.textContent = result.error || result.message || "更新失败";
+          let result = null;
+          try {
+            result = await res.json();
+          } catch (parseErr) {
+            result = null;
+          }
+          if (!res.ok || !result || !result.ok) {
+            const errMsg =
+              (result && (result.error || result.message)) ||
+              (res.status === 404
+                ? "当前环境未开启 /api/xhh-cookie 接口"
+                : `更新失败 (HTTP ${res.status})`);
+            setModalMsg(errMsg, "err");
             return;
           }
-          msg.textContent = "更新成功：" + (result.message || "Cookie 有效");
-          document.getElementById("xhh-cookie").value = "";
-          loadData();
+          const syncNote = result.refreshed
+            ? "，帖子数据已立即刷新"
+            : "（下次同步将刷新帖子数据）";
+          setModalMsg(
+            `更新成功：${result.message || "Cookie 有效"}${syncNote}`,
+            "ok",
+          );
+          cookieInput.value = "";
+          showToast("小黑盒 Cookie 更新成功");
+          loadData(false);
         } catch (e) {
-          msg.textContent = "请求失败，请确认接口服务已启动";
+          setModalMsg("请求失败，请确认接口服务已启动", "err");
+        } finally {
+          saveBtn.disabled = false;
+          saveBtn.textContent = "保存并测试";
         }
       });
 
-      loadData().catch(() => {
-        document.getElementById("updated-at").textContent =
-          "数据加载失败，请刷新重试";
+      /* ====== Responsive Chart Redraw & Timers ====== */
+      let resizeRaf = null;
+      window.addEventListener("resize", () => {
+        if (!state.data) return;
+        cancelAnimationFrame(resizeRaf);
+        resizeRaf = requestAnimationFrame(renderAllCharts);
       });
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+          updateLiveStatus();
+        }
+      });
+
+      setupAutoRefresh();
+      state.relTimeTimer = setInterval(updateLiveStatus, 30 * 1000);
+      loadData(false);
     </script>
   </body>
 </html>

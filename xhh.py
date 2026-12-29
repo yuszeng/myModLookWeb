@@ -35,6 +35,9 @@ HEADERS = {
     "Accept": "application/json, text/plain, */*",
 }
 
+# 复用 TCP/TLS 长连接，减少多帖翻页与楼中楼请求的握手开销
+_SESSION = requests.Session()
+
 
 def _s3(value):
     return ((value << 1) ^ 0x1B) & 0xFF if value & 0x80 else (value << 1) & 0xFF
@@ -137,10 +140,24 @@ def load_cookie():
 
 
 def save_cookie(cookie):
+    """原子写入 Cookie 文件并限定仅本机属主可读。"""
     cookie = (cookie or "").strip()
-    with open(COOKIE_FILE, "w", encoding="utf-8") as f:
-        f.write(cookie + ("\n" if cookie else ""))
-    os.chmod(COOKIE_FILE, 0o600)
+    tmp_path = f"{COOKIE_FILE}.tmp.{os.getpid()}"
+    try:
+        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(cookie + ("\n" if cookie else ""))
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, COOKIE_FILE)
+    except Exception:
+        try:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except OSError:
+            pass
+        raise
 
 
 def _signed_params(path, extra):
@@ -248,7 +265,7 @@ def _signed_get(path, extra, cookie, timeout=20):
     headers = dict(HEADERS)
     if cookie:
         headers["Cookie"] = cookie
-    resp = requests.get(
+    resp = _SESSION.get(
         "https://api.xiaoheihe.cn" + path,
         params=params,
         headers=headers,
@@ -395,60 +412,85 @@ def _extract_comments(
     return comments, floor_child_nums
 
 
-def fetch_link(link_id, cookie, previous_comments=None, previous_child_nums=None):
+def _merge_unseen_previous_comments(comments, previous_comments, floor_child_nums, previous_child_nums):
+    """未深翻页时，保留上次抓到的旧楼评论与楼层回复数，避免页面历史评论缩水。"""
+    seen_ids = {c.get("id") for c in comments if c.get("id")}
+    seen_roots = {str(c.get("root_id") or c.get("id") or "") for c in comments}
+    merged = list(comments)
+    for old in previous_comments or []:
+        cid = old.get("id")
+        root_id = str(old.get("root_id") or cid or "")
+        if not cid or cid in seen_ids or root_id in seen_roots:
+            continue
+        seen_ids.add(cid)
+        merged.append(old)
+    merged.sort(key=lambda item: str(item.get("time") or ""), reverse=True)
+
+    merged_nums = dict(previous_child_nums or {})
+    merged_nums.update(floor_child_nums or {})
+    return merged, merged_nums
+
+
+def fetch_link(
+    link_id,
+    cookie,
+    previous_comments=None,
+    previous_child_nums=None,
+    previous_comment_num=None,
+    force_full_scan=False,
+):
     """抓取单个小黑盒帖子。返回 (帖子数据, 是否判定 Cookie 失效)。"""
-    params = _signed_params(LINK_TREE_PATH, {
-        "link_id": link_id,
-        "page": 1,
-        "limit": 20,
-        "is_first": 1,
-        "owner_only": 0,
-        "index": 1,
-        "sort_filter": "time_desc",
-    })
-    headers = dict(HEADERS)
-    if cookie:
-        headers["Cookie"] = cookie
-    resp = requests.get(
-        "https://api.xiaoheihe.cn" + LINK_TREE_PATH,
-        params=params,
-        headers=headers,
+    resp, payload = _signed_get(
+        LINK_TREE_PATH,
+        {
+            "link_id": link_id,
+            "page": 1,
+            "limit": 20,
+            "is_first": 1,
+            "owner_only": 0,
+            "index": 1,
+            "sort_filter": "time_desc",
+        },
+        cookie,
         timeout=20,
     )
-    try:
-        payload = resp.json()
-    except ValueError:
-        payload = {}
     if _cookie_invalid(resp.status_code, payload, resp.url):
         return None, True
     if str(payload.get("status") or "") != "ok":
         raise RuntimeError(payload.get("msg") or f"小黑盒接口状态异常: {payload.get('status')}")
 
-    result = payload.get("result") or {}
-    floors = list(result.get("comments") or [])
-    # 主楼按发帖时间分页。必须继续往后翻，旧楼上新出现的楼中楼才看得到。
+    first_result = payload.get("result") or {}
+    link = first_result.get("link") or {}
+    current_comment_num = _to_int(link.get("comment_num") or first_result.get("total_floor_num"))
+    floors = list(first_result.get("comments") or [])
+
+    # 帖子总评论数未变化且已有历史缓存时，仅抓第 1 页；变化时或每小时整点做全量深翻页
+    has_more_floors = str(first_result.get("has_more_floors") or "") in ("1", "true", "True")
+    need_deep_pages = has_more_floors and (
+        force_full_scan
+        or previous_comment_num is None
+        or not previous_comments
+        or current_comment_num != _to_int(previous_comment_num)
+    )
+
+    result = first_result
     page = 1
-    while str(result.get("has_more_floors") or "") in ("1", "true", "True") and page < MAX_FLOOR_PAGES:
+    while need_deep_pages and str(result.get("has_more_floors") or "") in ("1", "true", "True") and page < MAX_FLOOR_PAGES:
         page += 1
-        next_params = _signed_params(LINK_TREE_PATH, {
-            "link_id": link_id,
-            "page": page,
-            "limit": 20,
-            "is_first": 0,
-            "owner_only": 0,
-            "index": 1,
-            "sort_filter": "time_desc",
-        })
-        next_resp = requests.get(
-            "https://api.xiaoheihe.cn" + LINK_TREE_PATH,
-            params=next_params,
-            headers=headers,
+        _, next_payload = _signed_get(
+            LINK_TREE_PATH,
+            {
+                "link_id": link_id,
+                "page": page,
+                "limit": 20,
+                "is_first": 0,
+                "owner_only": 0,
+                "index": 1,
+                "sort_filter": "time_desc",
+            },
+            cookie,
             timeout=20,
         )
-        try:
-            next_payload = next_resp.json()
-        except ValueError:
-            break
         if str(next_payload.get("status") or "") != "ok":
             break
         result = next_payload.get("result") or {}
@@ -456,9 +498,10 @@ def fetch_link(link_id, cookie, previous_comments=None, previous_child_nums=None
         if not next_floors:
             break
         floors.extend(next_floors)
+
     result = dict(result)
     result["comments"] = floors
-    link = (payload.get("result") or {}).get("link") or result.get("link") or {}
+    link = first_result.get("link") or result.get("link") or {}
     post_url = f"https://www.xiaoheihe.cn/app/bbs/link/{link_id}"
     post_title = link.get("title") or f"小黑盒帖子 {link_id}"
     comments, floor_child_nums = _extract_comments(
@@ -470,13 +513,21 @@ def fetch_link(link_id, cookie, previous_comments=None, previous_child_nums=None
         previous_comments,
         previous_child_nums,
     )
+    if has_more_floors and not need_deep_pages:
+        comments, floor_child_nums = _merge_unseen_previous_comments(
+            comments,
+            previous_comments,
+            floor_child_nums,
+            previous_child_nums,
+        )
+
     post = {
         "link_id": str(link_id),
         "url": post_url,
         "title": post_title,
         "views": _to_int(link.get("click") or link.get("view_num")),
         "likes": _to_int(link.get("link_award_num") or link.get("award_num")),
-        "comments": _to_int(link.get("comment_num") or result.get("total_floor_num")),
+        "comments": current_comment_num,
         "author": ((link.get("user") or {}).get("username") or ""),
         "recent_comments": comments,
         "floor_child_nums": floor_child_nums,
@@ -509,43 +560,62 @@ def fetch_all(cookie=None, previous_posts=None, floor_child_nums=None):
             ],
         }
 
+    # 每小时整点窗口做一次全量翻页兜底，防止同 5 分钟内一删一增导致总数恰好不变
+    force_full_scan = datetime.now(timezone(timedelta(hours=8))).minute < 5
+
     posts = []
     expired = False
+    live_ok_count = 0
     for item in links:
-        previous_post = previous_map.get(str(item["link_id"])) or {}
+        link_id = str(item["link_id"])
+        previous_post = previous_map.get(link_id) or {}
+        prev_comment_num = previous_post.get("comments") if previous_post.get("ok") else None
         try:
             post, invalid = fetch_link(
-                item["link_id"],
+                link_id,
                 cookie,
                 previous_post.get("recent_comments") or [],
-                floor_child_nums.get(str(item["link_id"])) or {},
+                floor_child_nums.get(link_id) or {},
+                previous_comment_num=prev_comment_num,
+                force_full_scan=force_full_scan,
             )
         except Exception as exc:
-            posts.append({
-                "link_id": item["link_id"],
-                "url": item["url"],
-                "title": f"小黑盒帖子 {item['link_id']}",
-                "ok": False,
-                "error": str(exc),
-            })
+            # 临时网络/接口异常保留上次有效数据，避免看板闪烁空白或丢失缓存评论
+            if previous_post.get("ok"):
+                fallback = dict(previous_post)
+                fallback["stale"] = True
+                fallback["error"] = str(exc)
+                posts.append(fallback)
+            else:
+                posts.append({
+                    "link_id": link_id,
+                    "url": item["url"],
+                    "title": previous_post.get("title") or f"小黑盒帖子 {link_id}",
+                    "ok": False,
+                    "error": str(exc),
+                })
             continue
         if invalid:
             expired = True
             posts.append({
-                "link_id": item["link_id"],
+                "link_id": link_id,
                 "url": item["url"],
-                "title": f"小黑盒帖子 {item['link_id']}",
+                "title": previous_post.get("title") or f"小黑盒帖子 {link_id}",
                 "ok": False,
             })
             continue
+        live_ok_count += 1
         posts.append(post)
 
     if expired:
         status = "expired"
-    elif posts and all(post.get("ok") for post in posts):
+    elif live_ok_count > 0:
         status = "ok"
+    elif posts:
+        # 全部请求仅因网络/接口异常失败，不能误判为 Cookie 过期
+        status = "error"
     else:
-        status = "expired" if not any(post.get("ok") for post in posts) else "ok"
+        status = "ok"
     return {"cookie_status": status, "posts": posts}
 
 
@@ -590,7 +660,7 @@ def _emoji_filename(url):
 def _download_emoji_file(url, dest_path):
     headers = dict(HEADERS)
     headers["Referer"] = "https://www.xiaoheihe.cn/"
-    resp = requests.get(url, headers=headers, timeout=20)
+    resp = _SESSION.get(url, headers=headers, timeout=20)
     resp.raise_for_status()
     if not resp.content:
         raise RuntimeError("表情图片为空")

@@ -3,12 +3,13 @@ import sys
 import json
 import html
 import re
+import time
 import fcntl
 import socket
 import smtplib
 import subprocess
 from datetime import datetime, timezone, timedelta
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.mime.image import MIMEImage
@@ -147,8 +148,23 @@ def load_json(path, default):
 
 
 def save_json(path, data):
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    """原子写入 JSON，避免 Nginx 恰好在写入瞬间读到半截文件。"""
+    target = os.path.abspath(path)
+    tmp_path = f"{target}.tmp.{os.getpid()}"
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, target)
+    except Exception:
+        try:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except OSError:
+            pass
+        raise
 
 
 def _prefer_ipv4():
@@ -251,40 +267,87 @@ def send_email(subject, body, html_body=None):
         return False
 
 
-def _pretty_comment_time(value):
-    """邮件时间展示和看板保持一致：刚刚 / N分钟前 / 昨天 HH:MM。"""
+def _dashboard_url():
+    return (
+        os.environ.get("DASHBOARD_URL", "").strip()
+        or "http://120.24.174.48:8080/"
+    )
+
+
+def _format_num(value):
+    try:
+        if isinstance(value, bool):
+            return str(value)
+        if isinstance(value, int):
+            return f"{value:,}"
+        text = str(value).strip()
+        if text and (text.isdigit() or (text.startswith("-") and text[1:].isdigit())):
+            return f"{int(text):,}"
+        return text or "-"
+    except Exception:
+        return str(value if value is not None else "-")
+
+
+def _format_email_time(value):
+    """邮件是静态内容，统一展示明确的绝对北京时间 YYYY-MM-DD HH:MM，避免出现“昨天/N分钟前”。"""
     text = str(value or "").strip()
+    if not text:
+        return ""
     point = _parse_history_time(text)
-    if not point:
-        return text
-    now = datetime.now(timezone(timedelta(hours=8)))
-    diff = (now - point).total_seconds()
-    if diff < 45:
-        return "刚刚"
-    if diff < 3600:
-        return f"{max(1, int(diff // 60))} 分钟前"
-    if diff < 86400:
-        return f"{max(1, int(diff // 3600))} 小时前"
-    clock = point.strftime("%H:%M")
-    if point.date() == (now - timedelta(days=1)).date():
-        return f"昨天 {clock}"
-    if point.year == now.year:
-        return f"{point.month}月{point.day}日 {clock}"
-    return f"{point.year}年{point.month}月{point.day}日"
+    if point:
+        return point.strftime("%Y-%m-%d %H:%M")
+    if text.isdigit() and len(text) in (10, 13):
+        ts = int(text)
+        if ts > 10**12:
+            ts //= 1000
+        if ts > 0:
+            return datetime.fromtimestamp(
+                ts, timezone(timedelta(hours=8))
+            ).strftime("%Y-%m-%d %H:%M")
+    # 兼容旧数据里可能残留的 Steam 中文 PST/PDT 时间字符串
+    matched = re.search(
+        r"(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*(上午|下午)?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(PST|PDT)?",
+        text,
+        re.IGNORECASE,
+    )
+    if matched:
+        year, month, day = int(matched.group(1)), int(matched.group(2)), int(matched.group(3))
+        mer = matched.group(4) or ""
+        hour, minute = int(matched.group(5)), int(matched.group(6))
+        second = int(matched.group(7) or 0)
+        tz_name = (matched.group(8) or "PST").upper()
+        if mer == "下午" and hour < 12:
+            hour += 12
+        elif mer == "上午" and hour == 12:
+            hour = 0
+        offset_hours = -7 if tz_name == "PDT" else -8
+        dt = datetime(
+            year, month, day, hour, minute, second,
+            tzinfo=timezone(timedelta(hours=offset_hours)),
+        )
+        return dt.astimezone(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
+    return text
 
 
-def _comment_plain_block(comment, indent=""):
+def _pretty_comment_time(value):
+    """兼容旧函数名，邮件中统一输出绝对北京时间。"""
+    return _format_email_time(value)
+
+
+def _comment_plain_block(comment, indent="", is_new=False):
     author = comment.get("author") or "未知用户"
     if comment.get("is_author"):
         author += "（作者）"
-    lines = [
-        f"{indent}{author} · {comment.get('source') or 'Steam 创意工坊'}",
-    ]
+    tag = "[新评论] " if is_new else ""
+    time_text = _format_email_time(comment.get("time"))
+    header = f"{indent}{tag}{author} · {comment.get('source') or 'Steam 创意工坊'}"
+    if time_text:
+        header += f" · {time_text}"
+    lines = [header]
     if comment.get("reply_to"):
         lines.append(f"{indent}回复 {comment.get('reply_to')}")
     lines.extend([
         f"{indent}{comment.get('text') or ''}",
-        f"{indent}{_pretty_comment_time(comment.get('time'))}",
         f"{indent}查看原文：{comment.get('url') or ''}",
     ])
     return "\n".join(lines)
@@ -300,9 +363,11 @@ def _metric_delta(current, previous):
 def _format_delta(delta):
     if delta is None:
         return ""
-    if delta >= 0:
-        return f"+{delta}"
-    return str(delta)
+    if delta > 0:
+        return f"+{delta:,}"
+    if delta < 0:
+        return f"{delta:,}"
+    return "0"
 
 
 def _compare_delta_text(label, delta):
@@ -311,37 +376,76 @@ def _compare_delta_text(label, delta):
     return f"{label} {_format_delta(delta)}"
 
 
+def _day_compare_label(point):
+    """用具体日期（如 较12-28）替代易混淆的“较昨日”，隔天翻邮件也能一眼看懂。"""
+    time_text = str((point or {}).get("time") or "")
+    if len(time_text) >= 10 and time_text[4] == "-" and time_text[7] == "-":
+        return f"较{time_text[5:10]}"
+    return "较前日"
+
+
 def _delta_color(delta):
     if delta is None or delta == 0:
-        return "#667085"
-    return "#15803d" if delta > 0 else "#b91c1c"
+        return "#64748b"
+    return "#15803d" if delta > 0 else "#dc2626"
+
+
+def _delta_pill_style(delta):
+    if delta is None or delta == 0:
+        return "background:#eef2f7;color:#64748b;"
+    if delta > 0:
+        return "background:#dcfce7;color:#15803d;"
+    return "background:#fee2e2;color:#dc2626;"
 
 
 def _safe_email_image(url):
     """邮件里只引用 Steam / 小黑盒静态资源，避免把不可信地址写进 HTML。"""
     url = (url or "").strip()
-    allowed = (
-        ".steamstatic.com/" in url
-        or ".steamusercontent.com/" in url
-        or ".max-c.com/" in url
-        or ".heybox.hk/" in url
-        or ".xiaoheihe.cn/" in url
+    try:
+        parsed = urlparse(url)
+    except Exception:
+        return ""
+    host = (parsed.hostname or "").lower()
+    allowed_suffixes = (
+        ".steamstatic.com",
+        ".steamusercontent.com",
+        ".max-c.com",
+        ".heybox.hk",
+        ".xiaoheihe.cn",
     )
-    if url.startswith("https://") and allowed:
+    allowed_exact = {
+        "steamstatic.com",
+        "steamusercontent.com",
+        "max-c.com",
+        "heybox.hk",
+        "xiaoheihe.cn",
+    }
+    if parsed.scheme == "https" and (
+        host in allowed_exact or any(host.endswith(suffix) for suffix in allowed_suffixes)
+    ):
         return html.escape(url, quote=True)
     return ""
 
 
-def _stat_cell(label, value, day_delta, hour_delta):
+def _stat_cell(label, value, day_label, day_delta, hour_delta, accent_color, sub_note=""):
+    sub_html = (
+        f'<div style="margin-top:7px;padding-top:6px;border-top:1px solid #e7edf5;font-size:11px;color:#64748b;line-height:1.4;">'
+        f"{html.escape(sub_note)}</div>"
+        if sub_note
+        else ""
+    )
     return (
-        f'<td style="width:33%;padding:10px 8px;background:#f7f8fb;border-radius:10px;">'
-        f'<div style="font-size:12px;color:#7b8494;">{html.escape(label)}</div>'
-        f'<div style="margin-top:4px;font-size:22px;font-weight:700;color:#1b1f2a;">{html.escape(str(value))}</div>'
-        f'<div style="margin-top:6px;font-size:12px;line-height:1.6;color:#667085;">'
-        f'<span style="color:{_delta_color(day_delta)};">{html.escape(_compare_delta_text("较昨日", day_delta))}</span>'
-        f'<span style="color:#c5cad3;"> | </span>'
-        f'<span style="color:{_delta_color(hour_delta)};">{html.escape(_compare_delta_text("较上小时", hour_delta))}</span>'
-        f"</div></td>"
+        f'<td class="em-stack" valign="top" style="width:31%;padding:12px 11px 10px;background:#f8fafc;'
+        f'border:1px solid #e5ebf3;border-top:3px solid {accent_color};border-radius:10px;box-sizing:border-box;">'
+        f'<div style="font-size:12px;font-weight:600;color:#64748b;">{html.escape(label)}</div>'
+        f'<div style="margin-top:4px;font-size:23px;font-weight:800;color:#0f172a;letter-spacing:-0.5px;line-height:1.15;">'
+        f"{html.escape(_format_num(value))}</div>"
+        f'<div style="margin-top:8px;font-size:11px;line-height:1.5;">'
+        f'<div style="margin-bottom:4px;"><span style="display:inline-block;padding:1px 7px;border-radius:999px;font-weight:600;{_delta_pill_style(day_delta)}">'
+        f"{html.escape(_compare_delta_text(day_label, day_delta))}</span></div>"
+        f'<div><span style="display:inline-block;padding:1px 7px;border-radius:999px;font-weight:600;{_delta_pill_style(hour_delta)}">'
+        f"{html.escape(_compare_delta_text('近1h', hour_delta))}</span></div>"
+        f"</div>{sub_html}</td>"
     )
 
 
@@ -359,16 +463,16 @@ def _xhh_post_map(posts):
     return mapped
 
 
-def _xhh_metric_compare_text(label, current, day_previous, hour_previous):
+def _xhh_metric_compare_text(label, current, day_label, day_previous, hour_previous):
     day_delta = _metric_delta(current, day_previous)
     hour_delta = _metric_delta(current, hour_previous)
     return (
-        f"{label} {current if current is not None else '-'}"
-        f"（{_compare_delta_text('较昨日', day_delta)} | {_compare_delta_text('较上小时', hour_delta)}）"
+        f"{label} {_format_num(current)}"
+        f"（{_compare_delta_text(day_label, day_delta)} | {_compare_delta_text('近1h', hour_delta)}）"
     )
 
 
-def _xhh_plain_lines(posts, yesterday_posts=None, hour_posts=None):
+def _xhh_plain_lines(posts, yesterday_posts=None, hour_posts=None, day_label="较前日"):
     yesterday_map = _xhh_post_map(yesterday_posts)
     hour_map = _xhh_post_map(hour_posts)
     lines = []
@@ -381,67 +485,88 @@ def _xhh_plain_lines(posts, yesterday_posts=None, hour_posts=None):
         yesterday = yesterday_map.get(link_id) or {}
         hour_ago = hour_map.get(link_id) or {}
         parts = [
-            _xhh_metric_compare_text("浏览", post.get("views"), yesterday.get("views"), hour_ago.get("views")),
-            _xhh_metric_compare_text("点赞", post.get("likes"), yesterday.get("likes"), hour_ago.get("likes")),
-            _xhh_metric_compare_text("评论", post.get("comments"), yesterday.get("comments"), hour_ago.get("comments")),
+            _xhh_metric_compare_text("浏览", post.get("views"), day_label, yesterday.get("views"), hour_ago.get("views")),
+            _xhh_metric_compare_text("点赞", post.get("likes"), day_label, yesterday.get("likes"), hour_ago.get("likes")),
+            _xhh_metric_compare_text("评论", post.get("comments"), day_label, yesterday.get("comments"), hour_ago.get("comments")),
         ]
         lines.append(f"{title}：{' | '.join(parts)}")
     return lines
 
 
-def _xhh_html_block(posts, yesterday_posts=None, hour_posts=None):
+def _xhh_html_block(posts, yesterday_posts=None, hour_posts=None, day_label="较前日"):
     if not posts:
         return ""
     yesterday_map = _xhh_post_map(yesterday_posts)
     hour_map = _xhh_post_map(hour_posts)
-    rows = []
+    ok_posts = [p for p in posts if p.get("ok")]
+    summary_text = ""
+    if ok_posts:
+        total_v = sum(int(p.get("views") or 0) for p in ok_posts)
+        total_l = sum(int(p.get("likes") or 0) for p in ok_posts)
+        total_c = sum(int(p.get("comments") or 0) for p in ok_posts)
+        summary_text = (
+            f'<span style="font-size:12px;font-weight:500;color:#64748b;">'
+            f"共 {len(ok_posts)} 篇 · 总浏览 {_format_num(total_v)} · 总赞 {_format_num(total_l)} · 总评 {_format_num(total_c)}"
+            f"</span>"
+        )
+
+    cards = []
     for post in posts:
         title = html.escape(post.get("title") or post.get("link_id") or "小黑盒帖子")
         url = html.escape(post.get("url") or "", quote=True)
+        title_html = (
+            f'<a href="{url}" style="color:#0f172a;text-decoration:none;font-weight:700;">{title}</a>'
+            if url
+            else f'<span style="color:#0f172a;font-weight:700;">{title}</span>'
+        )
         if not post.get("ok"):
-            rows.append(
-                f'<tr><td style="padding:10px 0;border-top:1px solid #eef1f6;font-size:13px;color:#667085;">'
-                f'{title}<br>暂无数据</td></tr>'
+            cards.append(
+                '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+                'style="margin-top:8px;background:#f8fafc;border:1px solid #e5ebf3;border-radius:10px;">'
+                '<tr><td style="padding:10px 12px;font-size:13px;color:#64748b;">'
+                f"{title_html}<div style=\"margin-top:4px;font-size:12px;\">暂无数据</div></td></tr></table>"
             )
             continue
+
         link_id = str(post.get("link_id") or "")
         yesterday = yesterday_map.get(link_id) or {}
         hour_ago = hour_map.get(link_id) or {}
 
-        def metric_html(label, value, day_previous, hour_previous):
+        def metric_html(label, value, day_previous, hour_previous, accent):
             day_delta = _metric_delta(value, day_previous)
             hour_delta = _metric_delta(value, hour_previous)
             return (
-                f'<td style="width:33%;padding:8px 8px 0 0;vertical-align:top;">'
-                f'<div style="font-size:12px;color:#7b8494;">{html.escape(label)}</div>'
-                f'<div style="margin-top:2px;font-size:16px;font-weight:700;color:#1b1f2a;">{html.escape(str(value if value is not None else "-"))}</div>'
-                f'<div style="margin-top:4px;font-size:12px;line-height:1.5;">'
-                f'<span style="color:{_delta_color(day_delta)};">{html.escape(_compare_delta_text("较昨日", day_delta))}</span>'
-                f'<span style="color:#c5cad3;"> | </span>'
-                f'<span style="color:{_delta_color(hour_delta)};">{html.escape(_compare_delta_text("较上小时", hour_delta))}</span>'
+                f'<td style="width:33.3%;padding:8px 6px 0 0;vertical-align:top;">'
+                f'<div style="font-size:11px;color:#64748b;">'
+                f'<span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:{accent};margin-right:4px;vertical-align:1px;"></span>'
+                f"{html.escape(label)}</div>"
+                f'<div style="margin-top:2px;font-size:16px;font-weight:700;color:#0f172a;">{html.escape(_format_num(value))}</div>'
+                f'<div style="margin-top:3px;font-size:11px;line-height:1.45;">'
+                f'<div style="color:{_delta_color(day_delta)};font-weight:600;">{html.escape(_compare_delta_text(day_label, day_delta))}</div>'
+                f'<div style="color:{_delta_color(hour_delta)};font-weight:600;">{html.escape(_compare_delta_text("近1h", hour_delta))}</div>'
                 f"</div></td>"
             )
 
-        title_html = (
-            f'<a href="{url}" style="color:#1b1f2a;text-decoration:none;font-weight:700;">{title}</a>'
-            if url
-            else title
-        )
-        rows.append(
-            "<tr><td style=\"padding:10px 0;border-top:1px solid #eef1f6;\">"
+        cards.append(
+            '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+            'style="margin-top:8px;table-layout:fixed;background:#f8fafc;border:1px solid #e5ebf3;border-radius:10px;">'
+            '<tr><td style="padding:11px 13px;word-break:break-word;">'
             f'<div style="font-size:13px;line-height:1.5;">{title_html}</div>'
-            '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">'
+            '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;table-layout:fixed;">'
             "<tr>"
-            f"{metric_html('浏览', post.get('views', '-'), yesterday.get('views'), hour_ago.get('views'))}"
-            f"{metric_html('点赞', post.get('likes', '-'), yesterday.get('likes'), hour_ago.get('likes'))}"
-            f"{metric_html('评论', post.get('comments', '-'), yesterday.get('comments'), hour_ago.get('comments'))}"
-            "</tr></table></td></tr>"
+            f"{metric_html('浏览', post.get('views'), yesterday.get('views'), hour_ago.get('views'), '#10b981')}"
+            f"{metric_html('点赞', post.get('likes'), yesterday.get('likes'), hour_ago.get('likes'), '#f59e0b')}"
+            f"{metric_html('评论', post.get('comments'), yesterday.get('comments'), hour_ago.get('comments'), '#3b82f6')}"
+            "</tr></table></td></tr></table>"
         )
+
     return (
-        '<tr><td style="padding:4px 24px 8px;background:#ffffff;">'
-        '<div style="font-size:13px;font-weight:700;color:#1b1f2a;margin-bottom:4px;">小黑盒文章</div>'
-        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0">'
-        f"{''.join(rows)}</table></td></tr>"
+        '<tr><td class="em-pad" style="padding:14px 22px 16px;background:#ffffff;border-top:1px solid #eef2f7;">'
+        '<div style="font-size:14px;font-weight:700;color:#0f172a;line-height:1.5;">'
+        '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#fff1e8;color:#ea580c;font-size:11px;font-weight:700;margin-right:6px;vertical-align:1px;">小黑盒</span>'
+        "帖子数据概览</div>"
+        f'<div style="margin-top:4px;margin-bottom:4px;">{summary_text}</div>'
+        f"{''.join(cards)}</td></tr>"
     )
 
 
@@ -509,6 +634,12 @@ def _expand_xhh_email_comments(notify_comments, all_comments):
     return expanded
 
 
+def _email_avatar_color(name):
+    palettes = ("#2563eb", "#0d9488", "#d97706", "#7c3aed", "#0284c7", "#e11d48")
+    total = sum(ord(ch) for ch in str(name or ""))
+    return palettes[total % len(palettes)]
+
+
 def _email_avatar_html(comment, size=40):
     author_raw = comment.get("author") or "未知用户"
     avatar = _safe_email_image(comment.get("avatar"))
@@ -516,12 +647,13 @@ def _email_avatar_html(comment, size=40):
     if avatar:
         return (
             f'<img src="{avatar}" width="{size}" height="{size}" alt="" '
-            f'style="display:block;width:{size}px;height:{size}px;border-radius:{radius}px;">'
+            f'style="display:block;width:{size}px;height:{size}px;border-radius:{radius}px;border:1px solid #e2e8f0;">'
         )
-    letter = html.escape(author_raw[:1] or "评")
-    font_size = 13 if size <= 32 else 16
+    letter = html.escape(author_raw[:1].upper() or "评")
+    font_size = 13 if size <= 32 else 15
+    bg = _email_avatar_color(author_raw)
     return (
-        f'<div style="width:{size}px;height:{size}px;border-radius:{radius}px;background:#2f6fed;'
+        f'<div style="width:{size}px;height:{size}px;border-radius:{radius}px;background:{bg};'
         f'color:#ffffff;font-size:{font_size}px;font-weight:700;line-height:{size}px;text-align:center;">{letter}</div>'
     )
 
@@ -550,74 +682,89 @@ def _email_text_html(text, emoji_map=None):
     return "".join(parts)
 
 
-def _email_comment_block(comment, is_reply=False, emoji_map=None, show_link=True):
+def _email_comment_block(
+    comment,
+    is_reply=False,
+    emoji_map=None,
+    show_link=True,
+    is_new=False,
+):
     author_raw = comment.get("author") or "未知用户"
     author = html.escape(author_raw)
     badge = (
-        '<span style="margin-left:8px;padding:1px 7px;border-radius:999px;background:#fff4d6;'
-        'color:#9a6b00;font-size:12px;">作者</span>'
+        '<span style="margin-left:6px;padding:1px 7px;border-radius:999px;background:#fef3c7;'
+        'color:#b45309;font-size:11px;font-weight:700;">作者</span>'
         if comment.get("is_author")
+        else ""
+    )
+    new_badge = (
+        '<span style="margin-left:6px;padding:1px 7px;border-radius:999px;background:#dcfce7;'
+        'color:#15803d;font-size:11px;font-weight:700;">新评论</span>'
+        if is_new
         else ""
     )
     text = _email_text_html(comment.get("text") or "", emoji_map)
     raw_source = comment.get("source") or "Steam 创意工坊"
-    time_text = html.escape(_pretty_comment_time(comment.get("time")))
+    time_text = html.escape(_format_email_time(comment.get("time")))
     url = html.escape(comment.get("url") or "", quote=True)
     reply_html = ""
     if comment.get("reply_to"):
         reply_html = (
-            f'<div style="margin-top:4px;font-size:12px;color:#8b93a7;">'
-            f'回复 {html.escape(comment.get("reply_to"))}</div>'
+            f'<div style="margin-top:3px;font-size:12px;color:#64748b;">'
+            f'回复 <span style="color:#334155;font-weight:600;">{html.escape(comment.get("reply_to"))}</span></div>'
         )
     source_html = ""
     if not is_reply:
         if _is_xhh_comment(comment):
             tag_html = (
-                '<span style="display:inline-block;padding:1px 7px;border-radius:999px;'
-                'background:#fff1e8;color:#d2652f;font-size:12px;font-weight:700;">小黑盒</span>'
+                '<span style="display:inline-block;padding:1px 7px;border-radius:6px;'
+                'background:#fff1e8;color:#ea580c;font-size:11px;font-weight:700;">小黑盒</span>'
             )
             title = html.escape(str(raw_source).replace("小黑盒 · ", "").replace("小黑盒·", ""))
             title_html = (
-                f'<span style="margin-left:6px;font-size:12px;color:#8b93a7;">{title}</span>'
+                f'<span style="margin-left:6px;font-size:12px;color:#64748b;">{title}</span>'
                 if title and title != "小黑盒"
                 else ""
             )
         else:
             tag_html = (
-                '<span style="display:inline-block;padding:1px 7px;border-radius:999px;'
-                'background:#eaf1ff;color:#2f6fed;font-size:12px;font-weight:700;">Steam</span>'
+                '<span style="display:inline-block;padding:1px 7px;border-radius:6px;'
+                'background:#eff6ff;color:#2563eb;font-size:11px;font-weight:700;">Steam 工坊</span>'
             )
             title_html = ""
         link_inline = (
-            f'<a href="{url}" style="margin-left:8px;color:#2f6fed;text-decoration:none;font-size:12px;">原文</a>'
+            f'<a href="{url}" style="margin-left:8px;color:#2563eb;text-decoration:none;font-size:12px;font-weight:600;">原文 ↗</a>'
             if url
             else ""
         )
-        source_html = f'<div style="margin-top:6px;">{tag_html}{title_html}{link_inline}</div>'
-    time_html = ""
-    if time_text:
-        # 时间和看板一样：黄色、小字号、放在评论下面
-        time_html = (
-            f'<div style="margin-top:6px;font-size:12px;font-weight:600;color:#f0b429;">{time_text}</div>'
-        )
+        source_html = f'<div style="margin-top:5px;">{tag_html}{title_html}{link_inline}</div>'
+
+    time_line = (
+        f'<div style="margin-top:2px;font-size:11px;font-weight:600;color:#64748b;'
+        f'font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;">{time_text}</div>'
+        if time_text
+        else ""
+    )
     link_html = ""
     if show_link and url and is_reply:
         link_html = (
             f'<div style="margin-top:8px;">'
-            f'<a href="{url}" style="color:#2f6fed;text-decoration:none;font-size:12px;">查看原文</a>'
+            f'<a href="{url}" style="color:#2563eb;text-decoration:none;font-size:12px;font-weight:600;">查看原文 ↗</a>'
             f"</div>"
         )
-    avatar_size = 32 if is_reply else 40
+    avatar_size = 30 if is_reply else 38
     return f"""
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;">
         <tr>
-          <td width="{avatar_size + 12}" valign="top">{_email_avatar_html(comment, avatar_size)}</td>
-          <td valign="top">
-            <div style="font-size:14px;font-weight:700;color:#1b1f2a;">{author}{badge}</div>
+          <td width="{avatar_size + 10}" valign="top" style="width:{avatar_size + 10}px;">{_email_avatar_html(comment, avatar_size)}</td>
+          <td valign="top" style="word-break:break-word;overflow-wrap:anywhere;">
+            <div style="font-size:{13 if is_reply else 14}px;font-weight:700;color:#0f172a;line-height:1.35;">
+              {author}{badge}{new_badge}
+            </div>
+            {time_line}
             {source_html}
             {reply_html}
-            <div style="margin-top:8px;font-size:14px;line-height:1.7;color:#2c3340;">{text}</div>
-            {time_html}
+            <div style="margin-top:7px;font-size:{13 if is_reply else 14}px;line-height:1.72;color:#1e293b;word-break:break-word;overflow-wrap:anywhere;">{text}</div>
             {link_html}
           </td>
         </tr>
@@ -625,7 +772,8 @@ def _email_comment_block(comment, is_reply=False, emoji_map=None, show_link=True
     """
 
 
-def _email_thread_card(thread, emoji_map=None):
+def _email_thread_card(thread, emoji_map=None, highlight_ids=None):
+    highlight_ids = highlight_ids or set()
     head = thread.get("root") or (thread.get("replies") or [None])[0]
     replies = thread.get("replies") or []
     if thread.get("root"):
@@ -634,23 +782,39 @@ def _email_thread_card(thread, emoji_map=None):
     else:
         reply_items = replies[1:]
         head_is_reply = True
+
+    head_is_new = bool(head and head.get("id") in highlight_ids)
+    has_new_reply = any(reply.get("id") in highlight_ids for reply in reply_items)
+
     reply_html = ""
     if reply_items:
-        reply_blocks = "".join(
-            f'<div style="padding:10px 0;{"border-top:1px solid #d9e1ee;" if index else ""}">'
-            f"{_email_comment_block(reply, True, emoji_map, show_link=False)}</div>"
-            for index, reply in enumerate(reply_items)
-        )
+        blocks = []
+        for index, reply in enumerate(reply_items):
+            reply_is_new = bool(reply.get("id") in highlight_ids)
+            row_bg = "background:#f0fdf4;border-radius:8px;padding:10px;" if reply_is_new else "padding:10px 4px;"
+            border_top = "border-top:1px solid #e2e8f0;" if index and not reply_is_new else ""
+            margin_top = "margin-top:6px;" if index and reply_is_new else ""
+            blocks.append(
+                f'<div style="{row_bg}{border_top}{margin_top}">'
+                f"{_email_comment_block(reply, True, emoji_map, show_link=False, is_new=reply_is_new)}</div>"
+            )
         reply_html = (
-            '<div style="margin-top:12px;padding:4px 12px;background:#f6f8fc;'
-            'border-left:3px solid #d7e3ff;border-radius:8px;">'
-            f"{reply_blocks}</div>"
+            '<div style="margin-top:12px;padding:6px 12px;background:#f8fafc;'
+            'border:1px solid #e7edf5;border-left:3px solid #60a5fa;border-radius:10px;">'
+            f"{''.join(blocks)}</div>"
         )
+
+    card_border = "#86efac" if (head_is_new or has_new_reply) else "#e2e8f0"
+    accent_bar = (
+        "border-left:4px solid #22c55e;"
+        if head_is_new
+        else ("border-left:4px solid #3b82f6;" if has_new_reply else "")
+    )
     return f"""
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 12px;background:#ffffff;border:1px solid #e6e8ee;border-radius:12px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 12px;table-layout:fixed;background:#ffffff;border:1px solid {card_border};{accent_bar}border-radius:12px;">
           <tr>
-            <td style="padding:16px 18px;">
-              {_email_comment_block(head, head_is_reply, emoji_map, show_link=True)}
+            <td style="padding:14px 15px;word-break:break-word;overflow-wrap:anywhere;">
+              {_email_comment_block(head, head_is_reply, emoji_map, show_link=True, is_new=head_is_new)}
               {reply_html}
             </td>
           </tr>
@@ -686,6 +850,49 @@ def _xhh_history_snapshot(posts, previous_snapshot=None):
     return snapshot
 
 
+def build_cookie_expired_email(now_cn):
+    """小黑盒 Cookie 过期提醒邮件，同时提供纯文本和 HTML。"""
+    dashboard = _dashboard_url()
+    safe_dash = html.escape(dashboard, quote=True)
+    plain = (
+        f"小黑盒 Cookie 已过期（检测时间：{now_cn} 北京时间）。\n\n"
+        f"请前往监控看板点击「设置 / 更新 Cookie」重新粘贴浏览器 Cookie：\n{dashboard}"
+    )
+    html_body = f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="margin:0;padding:0;background:#eef2f7;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei','Segoe UI',sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7;padding:20px 10px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;table-layout:fixed;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;background:#ffffff;">
+          <tr>
+            <td style="padding:20px 24px;background:#7f1d1d;color:#ffffff;">
+              <div style="font-size:11px;font-weight:700;letter-spacing:1.4px;color:#fecaca;">MOD MONITOR · ALERT</div>
+              <div style="margin-top:6px;font-size:20px;font-weight:800;">小黑盒 Cookie 已过期</div>
+              <div style="margin-top:6px;font-size:12px;color:#fee2e2;">检测时间：{html.escape(now_cn)}（北京时间）</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:22px 24px;color:#334155;font-size:14px;line-height:1.7;">
+              <div>当前监控脚本已无法拉取小黑盒帖子浏览量与评论，在重新配置有效 Cookie 前不会重复发送此提醒。</div>
+              <div style="margin-top:18px;">
+                <a href="{safe_dash}" style="display:inline-block;padding:10px 18px;border-radius:10px;background:#2563eb;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;">前往监控看板更新 Cookie ↗</a>
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"""
+    return plain, html_body
+
+
 def build_new_comment_email(
     now_cn,
     steam_info,
@@ -694,6 +901,7 @@ def build_new_comment_email(
     xhh_posts=None,
     comment_count=None,
     emoji_map=None,
+    highlight_ids=None,
 ):
     """新评论邮件同时提供纯文本和 HTML，QQ 邮箱会优先显示 HTML。"""
     title = steam_info.get("title") or "Mod"
@@ -701,21 +909,25 @@ def build_new_comment_email(
     today = str(now_cn or "")[:10]
     yesterday_point = _find_yesterday_point(history, today) or {}
     hour_ago_point = _find_hour_ago_point(history, now_cn) or {}
+    steam_day_label = _day_compare_label(yesterday_point)
+
     # 小黑盒快照可能缺记，对比时跳过没有帖子数据的历史点
-    yesterday_xhh = _history_xhh_posts(
-        _find_yesterday_point(history, today, require_xhh=True)
-    )
+    yesterday_xhh_point = _find_yesterday_point(history, today, require_xhh=True) or {}
+    yesterday_xhh = _history_xhh_posts(yesterday_xhh_point)
     hour_xhh = _history_xhh_posts(
         _find_hour_ago_point(history, now_cn, require_xhh=True)
     )
+    xhh_day_label = _day_compare_label(yesterday_xhh_point)
+
+    highlight_set = set(highlight_ids or [])
 
     def plain_stat(label, key):
         current = steam_info.get(key)
         day_delta = _metric_delta(current, yesterday_point.get(key))
         hour_delta = _metric_delta(current, hour_ago_point.get(key))
         return (
-            f"{label} {steam_info.get(key, '-')}"
-            f"（{_compare_delta_text('较昨日', day_delta)} | {_compare_delta_text('较上小时', hour_delta)}）"
+            f"{label} {_format_num(current)}"
+            f"（{_compare_delta_text(steam_day_label, day_delta)} | {_compare_delta_text('近1h', hour_delta)}）"
         )
 
     shown_count = len(comments or []) if comment_count is None else comment_count
@@ -724,64 +936,147 @@ def build_new_comment_email(
     for thread in threads:
         head = thread.get("root") or (thread.get("replies") or [None])[0]
         replies = thread.get("replies") or []
-        if thread.get("root"):
-            reply_items = replies
-            plain_comment_blocks.append(_comment_plain_block(head))
-        else:
-            reply_items = replies[1:]
-            plain_comment_blocks.append(_comment_plain_block(head))
+        reply_items = replies if thread.get("root") else replies[1:]
+        plain_comment_blocks.append(
+            _comment_plain_block(head, is_new=bool(head and head.get("id") in highlight_set))
+        )
         for reply in reply_items:
-            plain_comment_blocks.append(_comment_plain_block(reply, indent="  "))
+            plain_comment_blocks.append(
+                _comment_plain_block(
+                    reply,
+                    indent="  ",
+                    is_new=bool(reply.get("id") in highlight_set),
+                )
+            )
 
+    dashboard = _dashboard_url()
     plain_parts = [
         f"{title}",
-        f"检测时间：{now_cn}",
+        f"检测时间：{now_cn}（北京时间）",
         "  |  ".join([
             plain_stat("订阅", "subscriptions"),
             plain_stat("收藏", "favorited"),
             plain_stat("浏览", "views"),
         ]),
-    ]
-    xhh_lines = _xhh_plain_lines(xhh_posts, yesterday_xhh, hour_xhh)
-    if xhh_lines:
-        plain_parts.append("小黑盒文章\n" + "\n".join(xhh_lines))
-    plain_parts.extend([
         f"本次新评论 {shown_count} 条",
         "\n\n".join(plain_comment_blocks),
-    ])
+    ]
+    xhh_lines = _xhh_plain_lines(xhh_posts, yesterday_xhh, hour_xhh, xhh_day_label)
+    if xhh_lines:
+        plain_parts.append("小黑盒帖子数据\n" + "\n".join(xhh_lines))
+    plain_parts.append(f"实时监控看板：{dashboard}")
     plain = "\n\n".join(plain_parts)
 
-    cards = [_email_thread_card(thread, emoji_map) for thread in threads]
+    # KPI 派生副指标（留存率 / 收藏比 / 浏览转化率）
+    subs_now = steam_info.get("subscriptions")
+    favs_now = steam_info.get("favorited")
+    views_now = steam_info.get("views")
+    life_subs = steam_info.get("lifetime_subscriptions")
+    subs_note = (
+        f"累计 {_format_num(life_subs)} · 留存 {subs_now / life_subs * 100:.1f}%"
+        if isinstance(subs_now, int) and isinstance(life_subs, int) and life_subs > 0
+        else ""
+    )
+    favs_note = (
+        f"收藏/订阅 {favs_now / subs_now * 100:.1f}%"
+        if isinstance(favs_now, int) and isinstance(subs_now, int) and subs_now > 0
+        else ""
+    )
+    views_note = (
+        f"浏览转化率 {subs_now / views_now * 100:.1f}%"
+        if isinstance(subs_now, int) and isinstance(views_now, int) and views_now > 0
+        else ""
+    )
+
+    cover_url = _safe_email_image(steam_info.get("preview_url"))
+    cover_cell = (
+        f'<td width="64" valign="middle" style="padding-right:14px;">'
+        f'<img src="{cover_url}" width="52" height="52" alt="" '
+        f'style="display:block;width:52px;height:52px;border-radius:12px;border:1px solid rgba(255,255,255,0.22);"></td>'
+        if cover_url
+        else ""
+    )
+
+    cards = [_email_thread_card(thread, emoji_map, highlight_set) for thread in threads]
     safe_title = html.escape(title)
+    safe_dash = html.escape(dashboard, quote=True)
     html_body = f"""<!DOCTYPE html>
-<html>
-<body style="margin:0;padding:0;background:#f4f6fa;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6fa;padding:24px 12px;">
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    @media only screen and (max-width: 520px) {{
+      .em-pad {{ padding-left: 14px !important; padding-right: 14px !important; }}
+      .em-stack {{ display: block !important; width: 100% !important; }}
+      .em-spacer {{ display: block !important; width: 100% !important; height: 8px !important; }}
+    }}
+  </style>
+</head>
+<body style="margin:0;padding:0;background:#eef2f7;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Segoe UI',sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7;padding:20px 10px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;table-layout:fixed;border-radius:16px;overflow:hidden;border:1px solid #dde5f0;background:#ffffff;">
+          <!-- Header -->
           <tr>
-            <td style="padding:22px 24px;background:#1b2436;border-radius:16px 16px 0 0;color:#ffffff;">
-              <div style="font-size:13px;letter-spacing:1px;color:#9eb6ff;">MOD MONITOR</div>
-              <div style="margin-top:6px;font-size:20px;font-weight:700;">{safe_title}</div>
-              <div style="margin-top:8px;font-size:13px;color:#c5cedd;">检测时间 <span style="color:#fdba74;">{html.escape(now_cn)}</span> · 新评论 {shown_count} 条</div>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:16px 24px;background:#ffffff;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            <td class="em-pad" style="padding:18px 22px;background:#111827;color:#ffffff;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;">
                 <tr>
-                  {_stat_cell("订阅", steam_info.get("subscriptions", "-"), _metric_delta(steam_info.get("subscriptions"), yesterday_point.get("subscriptions")), _metric_delta(steam_info.get("subscriptions"), hour_ago_point.get("subscriptions")))}
-                  {_stat_cell("收藏", steam_info.get("favorited", "-"), _metric_delta(steam_info.get("favorited"), yesterday_point.get("favorited")), _metric_delta(steam_info.get("favorited"), hour_ago_point.get("favorited")))}
-                  {_stat_cell("浏览", steam_info.get("views", "-"), _metric_delta(steam_info.get("views"), yesterday_point.get("views")), _metric_delta(steam_info.get("views"), hour_ago_point.get("views")))}
+                  {cover_cell}
+                  <td valign="middle" style="word-break:break-word;">
+                    <div style="font-size:11px;font-weight:700;letter-spacing:1.2px;color:#93c5fd;line-height:1.5;">
+                      STEAM WORKSHOP MONITOR
+                      <span style="display:inline-block;margin-left:6px;padding:1px 9px;border-radius:999px;background:#1e3a8a;border:1px solid #3b82f6;color:#dbeafe;font-size:11px;font-weight:700;letter-spacing:0;vertical-align:1px;">新评论 {shown_count} 条</span>
+                    </div>
+                    <div style="margin-top:4px;font-size:18px;font-weight:800;line-height:1.3;color:#ffffff;">{safe_title}</div>
+                    <div style="margin-top:6px;font-size:12px;color:#cbd5e1;">
+                      检测时间 <span style="color:#fde68a;font-weight:600;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;">{html.escape(now_cn)}</span>（北京时间）
+                    </div>
+                  </td>
                 </tr>
               </table>
             </td>
           </tr>
-          {_xhh_html_block(xhh_posts, yesterday_xhh, hour_xhh)}
+
+          <!-- Steam KPI Strip -->
           <tr>
-            <td style="padding:4px 24px 20px;background:#ffffff;border-radius:0 0 16px 16px;">
+            <td class="em-pad" style="padding:16px 22px 14px;background:#ffffff;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;">
+                <tr>
+                  {_stat_cell("总订阅人数", subs_now if subs_now is not None else "-", steam_day_label, _metric_delta(subs_now, yesterday_point.get("subscriptions")), _metric_delta(subs_now, hour_ago_point.get("subscriptions")), "#3b82f6", subs_note)}
+                  <td class="em-spacer" width="10" style="width:10px;font-size:0;line-height:0;">&nbsp;</td>
+                  {_stat_cell("收藏数", favs_now if favs_now is not None else "-", steam_day_label, _metric_delta(favs_now, yesterday_point.get("favorited")), _metric_delta(favs_now, hour_ago_point.get("favorited")), "#f59e0b", favs_note)}
+                  <td class="em-spacer" width="10" style="width:10px;font-size:0;line-height:0;">&nbsp;</td>
+                  {_stat_cell("总浏览量", views_now if views_now is not None else "-", steam_day_label, _metric_delta(views_now, yesterday_point.get("views")), _metric_delta(views_now, hour_ago_point.get("views")), "#10b981", views_note)}
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Comments First -->
+          <tr>
+            <td class="em-pad" style="padding:4px 22px 10px;background:#ffffff;">
+              <div style="font-size:14px;font-weight:700;color:#0f172a;margin-bottom:10px;">
+                新评论内容
+                <span style="margin-left:6px;font-size:12px;font-weight:500;color:#64748b;">时间均为北京时间</span>
+              </div>
               {''.join(cards)}
+            </td>
+          </tr>
+
+          <!-- Xiaoheihe Summary -->
+          {_xhh_html_block(xhh_posts, yesterday_xhh, hour_xhh, xhh_day_label)}
+
+          <!-- Footer -->
+          <tr>
+            <td class="em-pad" style="padding:16px 22px 20px;background:#f8fafc;border-top:1px solid #e5ebf3;">
+              <div style="font-size:12px;color:#64748b;line-height:1.5;">
+                由 Mod 监控服务自动推送 · 所有时间均为北京时间 (UTC+8)
+              </div>
+              <div style="margin-top:10px;">
+                <a href="{safe_dash}" style="display:inline-block;padding:8px 15px;border-radius:9px;background:#2563eb;color:#ffffff;text-decoration:none;font-size:12px;font-weight:700;">打开实时看板 ↗</a>
+              </div>
             </td>
           </tr>
         </table>
@@ -826,9 +1121,31 @@ def fetch_steam_details(file_id):
     """
     url = "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/"
     _prefer_ipv4()
-    resp = requests.post(url, data={"itemcount": 1, "publishedfileids[0]": file_id}, timeout=20)
-    resp.raise_for_status()
-    details = resp.json()["response"]["publishedfiledetails"][0]
+    last_exc = None
+    details = None
+    for attempt in range(2):
+        try:
+            resp = requests.post(
+                url,
+                data={"itemcount": 1, "publishedfileids[0]": file_id},
+                timeout=20,
+            )
+            resp.raise_for_status()
+            items = ((resp.json() or {}).get("response") or {}).get("publishedfiledetails") or []
+            if not items:
+                raise RuntimeError("Steam 接口返回空的 publishedfiledetails")
+            item = items[0]
+            if int(item.get("result", 0) or 0) != 1:
+                raise RuntimeError(f"Steam 接口返回异常 result={item.get('result')}")
+            details = item
+            break
+        except Exception as exc:
+            last_exc = exc
+            if attempt == 0:
+                time.sleep(1.5)
+    if details is None:
+        raise RuntimeError(f"获取 Steam 详情失败: {last_exc}")
+
     time_created = int(details.get("time_created", 0) or 0)
     time_updated = int(details.get("time_updated", 0) or 0)
     file_size = int(details.get("file_size", 0) or 0)
@@ -1212,8 +1529,9 @@ def _notify_new_xhh_comments(
         if not _is_backfill_comment(comment, data.get("updated_at"))
     ]
     if notify_comments and not is_first_xhh:
-        # 邮件展示整楼，但计数仍只统计这次真正要提醒的新评论
+        # 邮件展示整楼，但计数仍只统计这次真正要提醒的新评论，并高亮真正新增的回复
         email_comments = _expand_xhh_email_comments(notify_comments, xhh_comments)
+        highlight_ids = {c.get("id") for c in notify_comments if c.get("id")}
         plain_body, html_body = build_new_comment_email(
             now_cn,
             steam_info,
@@ -1222,6 +1540,7 @@ def _notify_new_xhh_comments(
             xhh_posts,
             comment_count=len(notify_comments),
             emoji_map=emoji_map,
+            highlight_ids=highlight_ids,
         )
         send_email(
             f"【Mod 监控】小黑盒收到 {len(notify_comments)} 条新评论",
@@ -1254,9 +1573,12 @@ def _update_xhh_monitor(data, state):
     status = result.get("cookie_status") or "missing"
     if status == "expired":
         if not state.get("xhh_alert_sent"):
+            now_cn = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
+            alert_plain, alert_html = build_cookie_expired_email(now_cn)
             send_email(
                 "【Mod 监控】小黑盒 Cookie 已过期",
-                "小黑盒 Cookie 已过期，请前往监控面板更新。",
+                alert_plain,
+                alert_html,
             )
             state["xhh_alert_sent"] = True
             print("已发送小黑盒 Cookie 过期提醒")
@@ -1264,8 +1586,19 @@ def _update_xhh_monitor(data, state):
             print("小黑盒 Cookie 仍失效，已提醒过，本次不再发邮件")
     elif status == "ok":
         state["xhh_alert_sent"] = False
+    elif status == "error":
+        print("小黑盒接口临时异常，保留上次帖子数据且不误报 Cookie 过期")
 
-    floor_child_nums = dict(state.get("xhh_floor_child_nums") or {})
+    active_link_ids = {
+        str(post.get("link_id") or "")
+        for post in (result.get("posts") or [])
+        if post.get("link_id")
+    }
+    floor_child_nums = {
+        k: v
+        for k, v in (state.get("xhh_floor_child_nums") or {}).items()
+        if not active_link_ids or k in active_link_ids
+    }
     for post in result.get("posts") or []:
         link_id = str(post.get("link_id") or "")
         current_nums = post.pop("floor_child_nums", None)
@@ -1293,7 +1626,15 @@ def main():
         "recent_comments": [],
     })
 
-    steam_info = fetch_steam_details(STEAM_WORKSHOP_ID)
+    steam_ok = True
+    try:
+        steam_info = fetch_steam_details(STEAM_WORKSHOP_ID)
+    except Exception as e:
+        print("Steam 详情抓取失败:", e)
+        steam_ok = False
+        steam_info = data.get("steam") or {}
+        if not steam_info:
+            raise
     try:
         steam_comments = fetch_steam_comments(STEAM_WORKSHOP_ID)
     except Exception as e:
@@ -1319,6 +1660,7 @@ def main():
     # 首次运行时不发历史评论轰炸，只记录当前已存在的 ID
     notify_comments = _notifyable_comments(new_comments)
     if notify_comments and not is_first_run:
+        highlight_ids = {c.get("id") for c in notify_comments if c.get("id")}
         plain_body, html_body = build_new_comment_email(
             now_cn,
             steam_info,
@@ -1326,6 +1668,7 @@ def main():
             data.get("history") or [],
             xhh_posts,
             emoji_map=emoji_map,
+            highlight_ids=highlight_ids,
         )
         send_email(
             f"【Mod 监控】收到 {len(notify_comments)} 条新评论（订阅 {steam_info['subscriptions']}）",
@@ -1365,14 +1708,18 @@ def main():
         if _history_has_xhh(item):
             previous_xhh_snapshot = item.get("xhh") or {}
             break
-    history.append({
-        "time": now_cn,
-        "subscriptions": steam_info["subscriptions"],
-        "favorited": steam_info["favorited"],
-        "views": steam_info["views"],
-        # 记下小黑盒当时的数据，看板才能算“较昨日 / 较上小时”
-        "xhh": _xhh_history_snapshot(xhh_posts, previous_xhh_snapshot),
-    })
+    if steam_ok and isinstance(steam_info.get("subscriptions"), int):
+        history.append({
+            "time": now_cn,
+            "subscriptions": steam_info["subscriptions"],
+            "favorited": steam_info["favorited"],
+            "views": steam_info["views"],
+            # 记下小黑盒当时的数据，看板才能算“较昨日 / 较上小时”
+            "xhh": _xhh_history_snapshot(xhh_posts, previous_xhh_snapshot),
+        })
+    elif history:
+        # Steam 详情偶发失败时不写伪造的 Steam 曲线点，仅更新最后一条快照的小黑盒数据
+        print("Steam 详情本次未更新，跳过新增趋势点")
     history = _trim_history(history)
 
     data["updated_at"] = now_cn
