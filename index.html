@@ -139,6 +139,7 @@
         align-items: center;
         gap: 14px;
         min-width: 0;
+        flex: 1;
       }
 
       .mod-cover {
@@ -163,6 +164,7 @@
 
       .brand-info {
         min-width: 0;
+        flex: 1;
       }
 
       .brand-kicker-row {
@@ -236,6 +238,35 @@
         align-items: center;
         gap: 10px;
         min-width: 0;
+      }
+
+      /* 对齐 Steam 工坊页：右侧五星 + 评价人数 */
+      .steam-rating {
+        margin-left: auto;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        flex-shrink: 0;
+        gap: 2px;
+        line-height: 1;
+      }
+      .steam-rating[hidden] {
+        display: none;
+      }
+      .steam-rating-stars {
+        display: flex;
+        align-items: center;
+        gap: 1px;
+      }
+      .steam-rating-stars svg {
+        width: 16px;
+        height: 16px;
+        display: block;
+      }
+      .steam-rating-count {
+        color: var(--muted);
+        font-size: 0.72rem;
+        font-weight: 600;
       }
 
       h1 {
@@ -1650,6 +1681,12 @@
           font-size: 1.15rem;
           white-space: normal;
         }
+        .title-row {
+          flex-wrap: wrap;
+        }
+        .steam-rating {
+          margin-left: 0;
+        }
         .stats {
           grid-template-columns: 1fr;
         }
@@ -1704,6 +1741,10 @@
                   <path d="M7 7h10v10" />
                 </svg>
               </a>
+              <div class="steam-rating" id="steam-rating" hidden>
+                <div class="steam-rating-stars" id="steam-rating-stars" aria-hidden="true"></div>
+                <div class="steam-rating-count tnum" id="steam-rating-count"></div>
+              </div>
             </div>
             <div class="brand-meta" id="mod-meta">
               <span class="meta-chip">版本信息加载中...</span>
@@ -3608,6 +3649,41 @@
         });
       }
 
+      function steamStarSvg(filled) {
+        const color = filled ? "#c5d63a" : "#4b5870";
+        return `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="${color}" d="M12 2.4l2.76 5.59 6.17.9-4.46 4.35 1.05 6.14L12 16.48 6.48 19.38l1.05-6.14L3.07 8.89l6.17-.9L12 2.4z"/></svg>`;
+      }
+
+      function renderSteamRating(steam) {
+        const box = document.getElementById("steam-rating");
+        const starsEl = document.getElementById("steam-rating-stars");
+        const countEl = document.getElementById("steam-rating-count");
+        if (!box || !starsEl || !countEl) return;
+
+        const stars = Number(steam && steam.stars);
+        const ratingCount = steam && steam.rating_count;
+        const hasStars = Number.isInteger(stars) && stars >= 1 && stars <= 5;
+        const hasCount = typeof ratingCount === "number" && Number.isFinite(ratingCount);
+        if (!hasStars && !hasCount) {
+          box.hidden = true;
+          box.removeAttribute("aria-label");
+          starsEl.innerHTML = "";
+          countEl.textContent = "";
+          return;
+        }
+
+        const filled = hasStars ? stars : 0;
+        starsEl.innerHTML = [1, 2, 3, 4, 5]
+          .map((index) => steamStarSvg(index <= filled))
+          .join("");
+        countEl.textContent = hasCount ? `${formatNumber(ratingCount)} 个评价` : "";
+        const labelParts = [];
+        if (hasStars) labelParts.push(`${stars} 星`);
+        if (hasCount) labelParts.push(`${formatNumber(ratingCount)} 个评价`);
+        box.setAttribute("aria-label", labelParts.join("，"));
+        box.hidden = false;
+      }
+
       /* ====== Main Data Loader ====== */
       async function loadData(showFeedback = false) {
         if (state.isLoading) return;
@@ -3631,6 +3707,7 @@
           const title = s.title || "Mod 订阅与评论监控看板";
           document.getElementById("mod-title").textContent = title;
           document.title = `${title} · 监控看板`;
+          renderSteamRating(s);
 
           // Cover image
           const coverUrl = safeImageUrl(s.preview_url || "");

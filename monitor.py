@@ -1229,13 +1229,35 @@ def _steam_comment_text(text_el):
     return "\n".join(lines)
 
 
+def _parse_steam_rating(soup):
+    """从工坊页解析展示星级和评价人数。
+
+    官方详情接口不返回评分，页面上的星星图文件名形如 4-star_large.png。
+    评价不足时 Steam 可能不渲染星星，这时 stars 保持为空。
+    """
+    stars = None
+    rating_count = None
+    img = soup.select_one(".fileRatingDetails img")
+    src = (img.get("src") or "") if img else ""
+    star_match = re.search(r"/([1-5])-star", src)
+    if star_match:
+        stars = int(star_match.group(1))
+    num_el = soup.select_one(".numRatings")
+    if num_el:
+        count_match = re.search(r"([\d,]+)", num_el.get_text(" ", strip=True))
+        if count_match:
+            rating_count = int(count_match.group(1).replace(",", ""))
+    return {"stars": stars, "rating_count": rating_count}
+
+
 def fetch_steam_comments(file_id):
-    """抓取 Steam 创意工坊页面最新评论"""
+    """抓取 Steam 创意工坊页面最新评论，并顺带解析星级。"""
     url = f"https://steamcommunity.com/sharedfiles/filedetails/?id={file_id}&l=schinese"
     # 国内服务器直连 steamcommunity.com 会超时，评论页走中转
     resp = proxy_get(url, headers=HEADERS, timeout=30)
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
+    rating = _parse_steam_rating(soup)
     comments = []
     for node in soup.select(".commentthread_comment"):
         cid = node.get("id", "")
@@ -1257,7 +1279,7 @@ def fetch_steam_comments(file_id):
                 "time": ts,
                 "url": f"https://steamcommunity.com/sharedfiles/filedetails/?id={file_id}",
             })
-    return comments[:15]
+    return comments[:15], rating
 
 
 def _ordered_unique_ids(ids):
@@ -1627,20 +1649,32 @@ def main():
     })
 
     steam_ok = True
+    prev_steam = data.get("steam") or {}
     try:
         steam_info = fetch_steam_details(STEAM_WORKSHOP_ID)
     except Exception as e:
         print("Steam 详情抓取失败:", e)
         steam_ok = False
-        steam_info = data.get("steam") or {}
+        steam_info = prev_steam
         if not steam_info:
             raise
+    steam_rating = None
     try:
-        steam_comments = fetch_steam_comments(STEAM_WORKSHOP_ID)
+        steam_comments, steam_rating = fetch_steam_comments(STEAM_WORKSHOP_ID)
     except Exception as e:
         print("Steam 评论抓取失败:", e)
         # 接口限流时保留上次评论，避免页面被清空
         steam_comments = _steam_comments_from_data(data)
+
+    # 详情接口不含星级；页面抓取失败时沿用上次评分，避免看板上的星星被清空
+    if steam_rating is not None:
+        steam_info["stars"] = steam_rating.get("stars")
+        steam_info["rating_count"] = steam_rating.get("rating_count")
+    else:
+        if prev_steam.get("stars") is not None:
+            steam_info["stars"] = prev_steam["stars"]
+        if prev_steam.get("rating_count") is not None:
+            steam_info["rating_count"] = prev_steam["rating_count"]
 
     # 检测新评论
     new_comments = []
